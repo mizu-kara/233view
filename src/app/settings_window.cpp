@@ -40,6 +40,7 @@
 #include "ui/theme.h"
 #include "ui/tokens.h"
 #include "v233/version.h"
+#include "branding.h"
 #include "wiki.h"
 
 namespace dim = v233::ui::dim;
@@ -1392,7 +1393,7 @@ QWidget* SettingsWindow::buildPageAbout() {
     auto* nameCol = new QVBoxLayout();
     nameCol->setContentsMargins(0, 0, 0, 0);
     nameCol->setSpacing(2);
-    auto* name = new QLabel(QStringLiteral(V233_PRODUCT_NAME), head);
+    auto* name = new QLabel(branding::Get().productName, head);
     name->setObjectName(QStringLiteral("AboutName"));
     name->setFont(UiFont(18, QFont::DemiBold));
     nameCol->addWidget(name);
@@ -1423,25 +1424,25 @@ QWidget* SettingsWindow::buildPageAbout() {
         CardLayout(info)->addWidget(w);
     };
 
-    auto* author = new QLabel(QStringLiteral(V233_AUTHOR), info);
+    auto* author = new QLabel(branding::Get().author, info);
     author->setObjectName(QStringLiteral("FieldValue"));
     kv(T("AB-author"), author, nullptr);
 
+    const QString mail = branding::Get().email;
     auto* copyMail = MakeButton(info, T("AB-copy"), "flat");
     copyMail->setMinimumWidth(48);
-    connect(copyMail, &QPushButton::clicked, this, [this, copyMail] {
-        QGuiApplication::clipboard()->setText(QStringLiteral(V233_AUTHOR_EMAIL));
+    connect(copyMail, &QPushButton::clicked, this, [this, copyMail, mail] {
+        QGuiApplication::clipboard()->setText(mail);
         copyMail->setText(T("AB-copied"));
         QTimer::singleShot(2000, copyMail, [this, copyMail] { copyMail->setText(T("AB-copy")); });
     });
-    auto* mailLink = new LinkLabel(QStringLiteral(V233_AUTHOR_EMAIL), info);
-    mailLink->onClick = [] {
-        QDesktopServices::openUrl(QUrl(QStringLiteral("mailto:") +
-                                       QStringLiteral(V233_AUTHOR_EMAIL)));
+    auto* mailLink = new LinkLabel(mail, info);
+    mailLink->onClick = [mail] {
+        QDesktopServices::openUrl(QUrl(QStringLiteral("mailto:") + mail));
     };
     kv(T("AB-mail"), mailLink, copyMail);
 
-    auto* copyr = new QLabel(QString::fromUtf8(V233_COPYRIGHT), info);
+    auto* copyr = new QLabel(branding::Get().copyright, info);
     copyr->setObjectName(QStringLiteral("FieldValue"));
     kv(T("AB-right"), copyr, nullptr);
     lay->addWidget(info);
@@ -1486,7 +1487,9 @@ QWidget* SettingsWindow::buildPageAbout() {
         CardLayout(lic)->addWidget(w);
     };
     for (const auto& r : kLic) licRow(QString::fromLatin1(r.name), QString::fromLatin1(r.lic));
-    licRow(T("AB-self"), QStringLiteral("MIT"));
+    licRow(T("AB-self"), branding::Get().licenseLine.isEmpty()
+                             ? QStringLiteral("MIT")
+                             : branding::Get().licenseLine);
     lay->addWidget(lic);
 
     // 位置
@@ -1539,8 +1542,9 @@ QWidget* SettingsWindow::buildPageAbout() {
     auto* diag = MakeButton(acts, T("AB-diag"));
     connect(diag, &QPushButton::clicked, this, [this, diag] {
         QStringList lines;
-        lines << QStringLiteral("233VIEW %1 (%2)").arg(QStringLiteral(V233_VERSION_STRING),
-                                                       QStringLiteral(V233_BUILD_ID));
+        lines << QStringLiteral("%1 %2 (%3)").arg(branding::Get().productName,
+                                                  QStringLiteral(V233_VERSION_STRING),
+                                                  QStringLiteral(V233_BUILD_ID));
         lines << QStringLiteral("%1 %2 (%3)")
                      .arg(QSysInfo::prettyProductName(), QSysInfo::productVersion(),
                           QSysInfo::currentCpuArchitecture());
@@ -1555,7 +1559,11 @@ QWidget* SettingsWindow::buildPageAbout() {
     al->addStretch(1);
     lay->addWidget(acts);
 
-    auto* foot = MakeNote(page, T("AB-foot"), "Footnote");
+    QString footText = T("AB-foot");
+    if (!branding::Get().footnote.isEmpty()) {
+        footText += QStringLiteral("\n") + branding::Get().footnote;
+    }
+    auto* foot = MakeNote(page, footText, "Footnote");
     foot->setAlignment(Qt::AlignHCenter);
     lay->addWidget(foot);
     return page;

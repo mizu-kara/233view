@@ -159,13 +159,22 @@ if(V233_BUILD_APP)
         enable_language(RC)
         set(CMAKE_AUTOMOC ON)
 
-        # 版本号唯一来源：project(... VERSION ...)；生成 version.h 给关于页与日志用
+        # 版本号 / 署名唯一来源：project(... VERSION ...) + 下面的 set(V233_*)。
+        # 产出 version.h（关于页与日志）与 version.rc（exe 属性 VERSIONINFO）。
         string(TIMESTAMP V233_BUILD_ID "%Y%m%d")
+        set(V233_AUTHOR         "OUTMAN_2026")
+        set(V233_AUTHOR_EMAIL   "mizukinokara@gmail.com")
+        set(V233_COPYRIGHT_YEAR "2026")
+        set(V233_PRODUCT_NAME   "233VIEW")
+        set(V233_APP_NAME       "233View")
         configure_file(resources/version.h.in
                        "${CMAKE_BINARY_DIR}/gen/v233/version.h" @ONLY)
+        configure_file(resources/version.rc.in
+                       "${CMAKE_BINARY_DIR}/gen/v233/version.rc" @ONLY)
 
         add_executable(233View WIN32
             resources/233view.rc
+            "${CMAKE_BINARY_DIR}/gen/v233/version.rc"
             resources/233view.qrc
             # 233view.rc 里内联引用了这个 .ico，但 CMake 解析不出这层依赖：
             # 只改图标不会触发 RC 重编，exe 里会一直嵌着旧图标。列进来让 ninja 追踪。
@@ -184,6 +193,8 @@ if(V233_BUILD_APP)
             src/app/i18n_table.inc
             src/app/default_app.cpp
             src/app/default_app.h
+            src/app/branding.cpp
+            src/app/branding.h
             src/app/wiki.cpp
             src/app/wiki.h
             src/app/ui/theme.cpp

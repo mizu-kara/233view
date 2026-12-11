@@ -1,0 +1,99 @@
+{
+  "content_version": 1,
+  "_readme": "wiki 内容唯一来源。改内容 = 改这里 → 跑 tools/gen-wiki.py → wiki/ 重新生成。字段缺一不可；tag 必须在 gen-wiki.py 的 BADGE 色板里。",
+  "index": {
+    "title": "图片百科",
+    "sub": "离线速查：这些格式是干什么的、谁在产生、能不能直接打开、常见的坑。",
+    "faq_title": "看图的通用常识",
+    "faq": [
+      {
+        "q": "为什么同一个文件，别的软件颜色不一样？",
+        "a": "多数是色彩配置（ICC）不同。233VIEW 走 Photoshop 烘好的合并图像，PSD / AI 的颜色更接近 PS。"
+      },
+      {
+        "q": "为什么有的文件只能看到缩略图？",
+        "a": "文件里没有合并图像，只能退回内嵌的缩略图。侧栏会写明「无合并图像」。"
+      },
+      {
+        "q": "为什么 .ai 第一次打开很慢？",
+        "a": "它没有 PDF 兼容数据，需要调一次 Illustrator 转换并缓存，之后就快了。"
+      }
+    ],
+    "note": "本百科随程序离线附带，不联网。内容目前只有简体中文。"
+  },
+  "page_note": "内容目前只有简体中文；界面语言在 设置 → 通用 里切换。",
+  "formats": [
+    {
+      "ext": "psd", "tag": "PS",
+      "name": "Photoshop 分层工程文件",
+      "what": "画布 + 若干个图层，每层可以是像素、文字、形状或智能对象。",
+      "who": "Adobe Photoshop 保存的主文件。",
+      "can_open": "能。本程序读的是 Photoshop 烘好的「合并图像」，所以 CMYK、调整层、混合模式的结果与在 PS 里看到的一致。",
+      "pitfalls": "图层没有合并过、又关掉了「最大兼容」的老文件，可能缺合并图像，这时只能显示内嵌缩略图。"
+    },
+    {
+      "ext": "psb", "tag": "PSB",
+      "name": "超大尺寸的 Photoshop 工程文件",
+      "what": "和 PSD 同一套结构，只是尺寸与体积上限更大（单边超过 30000 像素、文件超过 2 GB 时 PS 会强制用它）。",
+      "who": "Photoshop，处理大尺寸海报、印刷稿或 3D 贴图时自动产生。",
+      "can_open": "能，和 PSD 一样走合并图像。",
+      "pitfalls": "体积大，第一次打开会慢；低于 2 GB 的 PSB 有时打不开合并图像，会退化到内嵌缩略图。"
+    },
+    {
+      "ext": "ai", "tag": "AI",
+      "name": "Illustrator 矢量工程文件",
+      "what": "矢量图形 + 画板。注意它本质上是 PDF 的一个方言。",
+      "who": "Adobe Illustrator。",
+      "can_open": "大多数能。带 PDF 兼容数据（保存时勾了「创建 PDF 兼容文件」）的直接读；没勾的会调用本机 Illustrator 转换一次并缓存。",
+      "pitfalls": "没勾兼容数据又没装 Illustrator 时打不开；多画板文件会把所有画板拼成一张总览，画板外还有内容时状态栏会提示。"
+    },
+    {
+      "ext": "pdf", "tag": "PDF",
+      "name": "排版与印刷的通用成品格式",
+      "what": "页面描述格式，文字与图元按固定版式排好，和字体、纸张尺寸绑定。",
+      "who": "几乎所有排版软件都能导出（InDesign、Word、浏览器打印…）。",
+      "can_open": "能，逐页翻。",
+      "pitfalls": "扫描版 PDF 里是图片而不是文字，放大后会糊；加密或带权限的 PDF 可能打不开。"
+    },
+    {
+      "ext": "eps", "tag": "EPS",
+      "name": "老式印刷用的矢量封装格式",
+      "what": "Encapsulated PostScript，把一段 PostScript 程序包成「一个图」。",
+      "who": "Illustrator、CorelDRAW、老式排版系统。",
+      "can_open": "能，走 PDFium 或内嵌预览图。",
+      "pitfalls": "没有内嵌预览的 EPS 需要解释 PostScript 才能显示，效果可能和印刷稿有出入；新项目已经很少用它。"
+    },
+    {
+      "ext": "svg", "tag": "SVG",
+      "name": "网页用的矢量图形",
+      "what": "XML 描述的矢量图，放大不糊，文字在源码里可以直接改。",
+      "who": "Illustrator、Figma、Inkscape、各种代码工具。",
+      "can_open": "能，走内置渲染器离屏出图。",
+      "pitfalls": "用了外部字体或外部图片引用的 SVG，可能在别的机器上显示不全；滤镜与动画效果支持有限。"
+    },
+    {
+      "ext": "ase", "tag": "ASE",
+      "name": "色板文件",
+      "what": "不是图片，是一组颜色（含 RGB/CMYK/专色的色值）。",
+      "who": "Photoshop、Illustrator 的「色板」导出。",
+      "can_open": "不能。它没有画面，只能被设计软件导入。",
+      "pitfalls": "双击没反应是正常的；要看内容请在 PS/AI 里导入色板。"
+    },
+    {
+      "ext": "sai", "tag": "SAI",
+      "name": "PaintTool SAI 的工程文件",
+      "what": "分层位图工程，二次元线稿与上色常用。",
+      "who": "PaintTool SAI / SAI2。",
+      "can_open": "本版还不支持，只显示格式图标。",
+      "pitfalls": "需要转成 PSD 才能看；转换时注意图层混合模式可能丢。"
+    },
+    {
+      "ext": "fbx", "tag": "FBX",
+      "name": "3D 模型交换格式",
+      "what": "网格 + 骨骼 + 动画的容器，不是二维图。",
+      "who": "Blender、Maya、3ds Max、Unity、Unreal。",
+      "can_open": "本版只做格式识别与图标，不出 3D 预览。",
+      "pitfalls": "体积大、贴图常丢；「缺贴图」不等于文件坏了。"
+    }
+  ]
+}

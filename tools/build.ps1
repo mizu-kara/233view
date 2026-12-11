@@ -95,6 +95,9 @@ if (Test-Path $wikiSrc) {
     Write-Output "WARN: wiki\ missing (Settings -> Wiki will show the missing-content state)"
 }
 
+# branding.ini — 分发品牌配置（关于页显示值；分发前手动改，缺文件回退编译默认值）
+Copy-IfPossible (Join-Path $root 'resources\branding.ini') $dist
+
 # decoder plugins: one DLL per format, loaded at runtime from decoders\
 $decSrc = Join-Path $BuildDir 'decoders'
 $decDst = Join-Path $dist 'decoders'

@@ -1,61 +1,21 @@
 #!/usr/bin/env python3
 # gen-wiki.py -- build the offline wiki/ shipped next to 233View.exe
 #
-# Content language is Simplified Chinese only (docs/09 §4.10 note). Static HTML,
-# no scripts, no external fonts or CDNs, so the page renders fully offline.
+# 内容唯一来源是 wiki-src/wiki.json（本脚本只管模板与生成）。
+# 改内容 = 改 json -> 跑本脚本 -> wiki/ 重新生成 -> build.ps1 会拷进 dist。
+# 输出额外带 wiki/version.json（content_version + 生成时间），
+# 供未来「wiki 包独立更新」比对版本用（docs/13 §2 / §3）。
+# Static HTML, no scripts, no external fonts or CDNs -- renders fully offline.
+# Content language is Simplified Chinese only (docs/09 §4.10 note).
+import datetime
 import io
+import json
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, 'wiki-src', 'wiki.json')
 OUT = os.path.join(ROOT, 'wiki')
-
-FORMATS = [
-    ('psd', 'PS', 'Photoshop 分层工程文件',
-     '画布 + 若干个图层，每层可以是像素、文字、形状或智能对象。',
-     'Adobe Photoshop 保存的主文件。',
-     '能。本程序读的是 Photoshop 烘好的「合并图像」，所以 CMYK、调整层、混合模式的结果与在 PS 里看到的一致。',
-     '图层没有合并过、又关掉了「最大兼容」的老文件，可能缺合并图像，这时只能显示内嵌缩略图。'),
-    ('psb', 'PSB', '超大尺寸的 Photoshop 工程文件',
-     '和 PSD 同一套结构，只是尺寸与体积上限更大（单边超过 30000 像素、文件超过 2 GB 时 PS 会强制用它）。',
-     'Photoshop，处理大尺寸海报、印刷稿或 3D 贴图时自动产生。',
-     '能，和 PSD 一样走合并图像。',
-     '体积大，第一次打开会慢；低于 2 GB 的 PSB 有时打不开合并图像，会退化到内嵌缩略图。'),
-    ('ai', 'AI', 'Illustrator 矢量工程文件',
-     '矢量图形 + 画板。注意它本质上是 PDF 的一个方言。',
-     'Adobe Illustrator。',
-     '大多数能。带 PDF 兼容数据（保存时勾了「创建 PDF 兼容文件」）的直接读；没勾的会调用本机 Illustrator 转换一次并缓存。',
-     '没勾兼容数据又没装 Illustrator 时打不开；多画板文件会把所有画板拼成一张总览，画板外还有内容时状态栏会提示。'),
-    ('pdf', 'PDF', '排版与印刷的通用成品格式',
-     '页面描述格式，文字与图元按固定版式排好，和字体、纸张尺寸绑定。',
-     '几乎所有排版软件都能导出（InDesign、Word、浏览器打印…）。',
-     '能，逐页翻。',
-     '扫描版 PDF 里是图片而不是文字，放大后会糊；加密或带权限的 PDF 可能打不开。'),
-    ('eps', 'EPS', '老式印刷用的矢量封装格式',
-     'Encapsulated PostScript，把一段 PostScript 程序包成「一个图」。',
-     'Illustrator、CorelDRAW、老式排版系统。',
-     '能，走 PDFium 或内嵌预览图。',
-     '没有内嵌预览的 EPS 需要解释 PostScript 才能显示，效果可能和印刷稿有出入；新项目已经很少用它。'),
-    ('svg', 'SVG', '网页用的矢量图形',
-     'XML 描述的矢量图，放大不糊，文字在源码里可以直接改。',
-     'Illustrator、Figma、Inkscape、各种代码工具。',
-     '能，走内置渲染器离屏出图。',
-     '用了外部字体或外部图片引用的 SVG，可能在别的机器上显示不全；滤镜与动画效果支持有限。'),
-    ('ase', 'ASE', '色板文件',
-     '不是图片，是一组颜色（含 RGB/CMYK/专色的色值）。',
-     'Photoshop、Illustrator 的「色板」导出。',
-     '不能。它没有画面，只能被设计软件导入。',
-     '双击没反应是正常的；要看内容请在 PS/AI 里导入色板。'),
-    ('sai', 'SAI', 'PaintTool SAI 的工程文件',
-     '分层位图工程，二次元线稿与上色常用。',
-     'PaintTool SAI / SAI2。',
-     '本版还不支持，只显示格式图标。',
-     '需要转成 PSD 才能看；转换时注意图层混合模式可能丢。'),
-    ('fbx', 'FBX', '3D 模型交换格式',
-     '网格 + 骨骼 + 动画的容器，不是二维图。',
-     'Blender、Maya、3ds Max、Unity、Unreal。',
-     '本版只做格式识别与图标，不出 3D 预览。',
-     '体积大、贴图常丢；「缺贴图」不等于文件坏了。'),
-]
 
 STYLE = """
 :root { color-scheme: dark light; }
@@ -90,8 +50,29 @@ BADGE = {
     'ASE': ('#2A1B3D', '#C79BFF'), 'SAI': ('#10233D', '#6FB8FF'), 'FBX': ('#00313D', '#4FD1E0'),
 }
 
+REQUIRED_PAGE_FIELDS = ('ext', 'tag', 'name', 'what', 'who', 'can_open', 'pitfalls')
 
-def head(title, extra=''):
+
+def load():
+    with io.open(SRC, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+    for field in ('content_version', 'index', 'page_note', 'formats'):
+        if field not in data:
+            sys.exit('wiki-src/wiki.json: missing field "%s"' % field)
+    seen = set()
+    for fmt in data['formats']:
+        for field in REQUIRED_PAGE_FIELDS:
+            if field not in fmt:
+                sys.exit('wiki-src/wiki.json: format missing field "%s": %r' % (field, fmt))
+        if fmt['tag'] not in BADGE:
+            sys.exit('wiki-src/wiki.json: tag %r has no badge color' % fmt['tag'])
+        if fmt['ext'] in seen:
+            sys.exit('wiki-src/wiki.json: duplicate ext %r' % fmt['ext'])
+        seen.add(fmt['ext'])
+    return data
+
+
+def head(title):
     return ('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{title} · 233VIEW 图片百科</title><style>{STYLE}</style></head><body><main>')
@@ -102,46 +83,51 @@ def badge(tag):
     return f'<span class="badge" style="background:{bg};color:{fg}"><span>{tag}</span></span>'
 
 
-def index():
+def index(data):
+    idx = data['index']
     cards = ''.join(
-        f'<a class="card" href="{ext}.html">{badge(tag)}'
-        f'<span><b>{name}</b><i>{short}</i></span></a>'
-        for ext, tag, name, short, *_ in [(f[0], f[1], f[2], f[4]) for f in FORMATS])
-    body = ('<h1>图片百科</h1>'
-            '<p class="sub">离线速查：这些格式是干什么的、谁在产生、能不能直接打开、常见的坑。</p>'
+        f'<a class="card" href="{f["ext"]}.html">{badge(f["tag"])}'
+        f'<span><b>{f["name"]}</b><i>{f["who"]}</i></span></a>'
+        for f in data['formats'])
+    faq = ''.join(f'<dt>{item["q"]}</dt><dd>{item["a"]}</dd>' for item in idx['faq'])
+    body = (f'<h1>{idx["title"]}</h1>'
+            f'<p class="sub">{idx["sub"]}</p>'
             f'<div class="cards">{cards}</div>'
-            '<section><h2>看图的通用常识</h2>'
-            '<dl><dt>为什么同一个文件，别的软件颜色不一样？</dt>'
-            '<dd>多数是色彩配置（ICC）不同。233VIEW 走 Photoshop 烘好的合并图像，PSD / AI 的颜色更接近 PS。</dd>'
-            '<dt>为什么有的文件只能看到缩略图？</dt>'
-            '<dd>文件里没有合并图像，只能退回内嵌的缩略图。侧栏会写明「无合并图像」。</dd>'
-            '<dt>为什么 .ai 第一次打开很慢？</dt>'
-            '<dd>它没有 PDF 兼容数据，需要调一次 Illustrator 转换并缓存，之后就快了。</dd>'
-            '</dl></section>'
-            '<p class="note">本百科随程序离线附带，不联网。内容目前只有简体中文。</p>')
-    return head('图片百科') + body + '</main></body></html>'
+            f'<section><h2>{idx["faq_title"]}</h2><dl>{faq}</dl></section>'
+            f'<p class="note">{idx["note"]}</p>')
+    return head(idx['title']) + body + '</main></body></html>'
 
 
-def page(ext, tag, name, what, who, can_open, pitfalls):
+def page(data, fmt):
     body = (f'<a class="back" href="index.html">← 返回百科</a>'
-            f'<h1 style="display:flex;align-items:center;gap:12px">{badge(tag)}{name}</h1>'
-            f'<p class="sub">.{ext}</p>'
-            f'<section><h2>是什么</h2><p>{what}</p></section>'
-            f'<section><h2>谁在产生它</h2><p>{who}</p></section>'
-            f'<section><h2>能不能直接打开</h2><p>{can_open}</p></section>'
-            f'<section><h2>常见的坑</h2><p>{pitfalls}</p></section>'
-            '<p class="note">内容目前只有简体中文；界面语言在 设置 → 通用 里切换。</p>')
-    return head(name) + body + '</main></body></html>'
+            f'<h1 style="display:flex;align-items:center;gap:12px">{badge(fmt["tag"])}{fmt["name"]}</h1>'
+            f'<p class="sub">.{fmt["ext"]}</p>'
+            f'<section><h2>是什么</h2><p>{fmt["what"]}</p></section>'
+            f'<section><h2>谁在产生它</h2><p>{fmt["who"]}</p></section>'
+            f'<section><h2>能不能直接打开</h2><p>{fmt["can_open"]}</p></section>'
+            f'<section><h2>常见的坑</h2><p>{fmt["pitfalls"]}</p></section>'
+            f'<p class="note">{data["page_note"]}</p>')
+    return head(fmt['name']) + body + '</main></body></html>'
 
 
 def main():
+    data = load()
     os.makedirs(OUT, exist_ok=True)
     with io.open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(index())
-    for ext, tag, name, what, who, can_open, pitfalls in FORMATS:
-        with io.open(os.path.join(OUT, ext + '.html'), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(page(ext, tag, name, what, who, can_open, pitfalls))
-    print('wiki: %d pages + index' % len(FORMATS))
+        f.write(index(data))
+    for fmt in data['formats']:
+        with io.open(os.path.join(OUT, fmt['ext'] + '.html'), 'w', encoding='utf-8',
+                     newline='\n') as f:
+            f.write(page(data, fmt))
+    stamp = {
+        'content_version': data['content_version'],
+        'generated': datetime.date.today().isoformat(),
+    }
+    with io.open(os.path.join(OUT, 'version.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(stamp, f, ensure_ascii=False, indent=2)
+        f.write('\n')
+    print('wiki: %d pages + index (content_version=%d)' % (len(data['formats']),
+                                                           data['content_version']))
 
 
 if __name__ == '__main__':

@@ -1,5 +1,7 @@
 #include "wiki.h"
 
+#include "branding.h"
+
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
@@ -38,12 +40,22 @@ QString IndexFile() {
 bool Available() { return !Dir().isEmpty(); }
 
 bool OpenIndex() {
+    // wiki/base_url 非空 → 走在线基址（07 §4.5 的 WK-2 读取点，本版接通）；否则本地文件
+    const QString base = branding::Get().wikiBaseUrl;
+    if (!base.isEmpty()) {
+        return QDesktopServices::openUrl(QUrl(base + QStringLiteral("/index.html")));
+    }
     const QString index = IndexFile();
     if (index.isEmpty()) return false;
     return QDesktopServices::openUrl(QUrl::fromLocalFile(index));
 }
 
 bool OpenPage(const QString& extLowerNoDot) {
+    const QString base = branding::Get().wikiBaseUrl;
+    if (!base.isEmpty()) {
+        return QDesktopServices::openUrl(QUrl(base + QStringLiteral("/") +
+                                              extLowerNoDot + QStringLiteral(".html")));
+    }
     const QString d = Dir();
     if (d.isEmpty()) return false;
     const QString page = d + QStringLiteral("/") + extLowerNoDot + QStringLiteral(".html");
