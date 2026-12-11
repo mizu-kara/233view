@@ -1,0 +1,209 @@
+cmake_minimum_required(VERSION 3.21)
+project(233View VERSION 1.0.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(MSVC)
+    add_compile_options(/W4 /permissive- /utf-8 /EHsc /Zc:__cplusplus)
+    add_compile_definitions(_UNICODE UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+endif()
+
+option(V233_BUILD_APP "构建 Qt 看图器" ON)
+
+set(V233_CORE_SOURCES
+    src/core/src/psd.cpp
+    src/core/src/psd_composite.cpp
+    src/core/src/image_wic.cpp
+    src/core/src/pdf.cpp
+    src/core/src/ai_convert.cpp
+    src/core/src/decoder_registry.cpp
+)
+set(V233_CORE_LIBS windowscodecs ole32 oleaut32 shlwapi)
+
+# ------------------------------------------------------- 解码器插件公共依赖
+# ABI 头：插件与宿主共用的唯一契约
+add_library(v233_decoder_api INTERFACE)
+target_include_directories(v233_decoder_api INTERFACE src/decoder_api)
+
+# ------------------------------------------------------------------ miniz
+# 需要两份：看图器用 /MD，shell 扩展用 /MT，运行库混用会 LNK2038 / __imp_ 未解析。
+set(MINIZ_SOURCES
+    third_party/miniz/miniz.c
+    third_party/miniz/miniz_tdef.c
+    third_party/miniz/miniz_tinfl.c
+    third_party/miniz/miniz_zip.c
+)
+
+add_library(miniz STATIC ${MINIZ_SOURCES})
+target_include_directories(miniz PUBLIC third_party/miniz)
+if(MSVC)
+    target_compile_options(miniz PRIVATE /W0)
+    target_compile_definitions(miniz PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+    set_target_properties(miniz PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
+add_library(miniz_mt STATIC ${MINIZ_SOURCES})
+target_include_directories(miniz_mt PUBLIC third_party/miniz)
+if(MSVC)
+    target_compile_options(miniz_mt PRIVATE /W0)
+    target_compile_definitions(miniz_mt PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+    set_target_properties(miniz_mt PROPERTIES
+        MSVC_RUNTIME_LIBRARY "MultiThreaded"
+        OUTPUT_NAME "miniz_mt")
+endif()
+
+# ------------------------------------------- core（/MD，给看图器与命令行用）
+add_library(v233_core STATIC ${V233_CORE_SOURCES})
+set_target_properties(v233_core PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+target_include_directories(v233_core PUBLIC src/core/include src/decoder_api)
+target_link_libraries(v233_core PUBLIC ${V233_CORE_LIBS} miniz)
+
+# ----------------------------- core（/MT，给 shell 扩展用，不依赖 VC 运行库）
+add_library(v233_core_mt STATIC ${V233_CORE_SOURCES})
+set_target_properties(v233_core_mt PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded" OUTPUT_NAME "v233_core_mt")
+target_include_directories(v233_core_mt PUBLIC src/core/include src/decoder_api)
+target_link_libraries(v233_core_mt PUBLIC ${V233_CORE_LIBS} miniz_mt)
+
+# --------------------------------------------------------- 解码器插件（/MT）
+# 关键：插件必须是 /MT 且静态链接 core。
+# 因为缩略图路径跑在 dllhost.exe 里，目标机器可能没有 VC 运行时 ——
+# 一旦插件是 /MD，整个"零依赖"的性质就没了。
+add_library(v233_decoder_psd SHARED
+    src/decoders/psd/psd_decoder.cpp
+    src/decoders/decoder.def
+)
+set_target_properties(v233_decoder_psd PROPERTIES
+    OUTPUT_NAME "v233_decoder_psd"
+    PREFIX ""
+    MSVC_RUNTIME_LIBRARY "MultiThreaded"
+    # 插件统一输出到 build/decoders/，构建脚本原样拷进 dist/decoders/
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/decoders"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/decoders"
+)
+target_link_libraries(v233_decoder_psd PRIVATE v233_core_mt v233_decoder_api)
+
+# PDF / AI / EPS 插件
+add_library(v233_decoder_pdf SHARED
+    src/decoders/pdf/pdf_decoder.cpp
+    src/decoders/decoder.def
+)
+set_target_properties(v233_decoder_pdf PROPERTIES
+    OUTPUT_NAME "v233_decoder_pdf"
+    PREFIX ""
+    MSVC_RUNTIME_LIBRARY "MultiThreaded"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/decoders"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/decoders"
+)
+target_link_libraries(v233_decoder_pdf PRIVATE v233_core_mt v233_decoder_api)
+
+# SVG 插件（要调 233Render.exe，自己需要 WIC 解 PNG）
+add_library(v233_decoder_svg SHARED
+    src/decoders/svg/svg_decoder.cpp
+    src/decoders/decoder.def
+)
+set_target_properties(v233_decoder_svg PROPERTIES
+    OUTPUT_NAME "v233_decoder_svg"
+    PREFIX ""
+    MSVC_RUNTIME_LIBRARY "MultiThreaded"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/decoders"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/decoders"
+)
+target_link_libraries(v233_decoder_svg PRIVATE v233_core_mt v233_decoder_api)
+
+# -------------------------------------------------------------- psd_dump
+add_executable(psd_dump src/tools/psd_dump.cpp)
+target_link_libraries(psd_dump PRIVATE v233_core)
+
+# ------------------------------------------------------------------ ufbx
+# FBX 解析：单文件、MIT。同样要编两份（/MD 给 exe，/MT 给 shell 扩展）。
+add_library(ufbx STATIC third_party/ufbx/ufbx.c)
+target_include_directories(ufbx PUBLIC third_party/ufbx)
+if(MSVC)
+    target_compile_options(ufbx PRIVATE /W0)
+    target_compile_definitions(ufbx PRIVATE _CRT_SECURE_NO_WARNINGS)
+    set_target_properties(ufbx PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
+# ------------------------------------------------------------- pdf_probe
+add_executable(pdf_probe src/tools/pdf_probe.cpp)
+target_link_libraries(pdf_probe PRIVATE v233_core)
+
+# ------------------------------------------------------------- fbx_probe
+add_executable(fbx_probe src/tools/fbx_probe.cpp)
+target_link_libraries(fbx_probe PRIVATE ufbx)
+
+# --------------------------------------------------------- decoder_probe
+add_executable(decoder_probe src/tools/decoder_probe.cpp)
+add_executable(png_probe src/tools/png_probe.cpp)
+target_link_libraries(png_probe PRIVATE windowscodecs ole32 oleaut32)
+target_link_libraries(decoder_probe PRIVATE v233_core)
+
+# ----------------------------------------------------- shell thumbnail DLL
+add_library(233ViewThumb SHARED
+    src/thumb/thumb_provider.cpp
+    src/thumb/thumb.def
+)
+set_target_properties(233ViewThumb PROPERTIES
+    OUTPUT_NAME "233View.Thumb"
+    PREFIX ""
+    MSVC_RUNTIME_LIBRARY "MultiThreaded"
+)
+target_link_libraries(233ViewThumb PRIVATE v233_core_mt gdiplus)
+
+# ------------------------------------------------------------- Qt 看图器
+if(V233_BUILD_APP)
+    find_package(Qt6 6.5 COMPONENTS Widgets Gui Svg Concurrent QUIET)
+    if(Qt6_FOUND)
+        enable_language(RC)
+        set(CMAKE_AUTOMOC ON)
+
+        # 版本号唯一来源：project(... VERSION ...)；生成 version.h 给关于页与日志用
+        string(TIMESTAMP V233_BUILD_ID "%Y%m%d")
+        configure_file(resources/version.h.in
+                       "${CMAKE_BINARY_DIR}/gen/v233/version.h" @ONLY)
+
+        add_executable(233View WIN32
+            resources/233view.rc
+            resources/233view.qrc
+            # 233view.rc 里内联引用了这个 .ico，但 CMake 解析不出这层依赖：
+            # 只改图标不会触发 RC 重编，exe 里会一直嵌着旧图标。列进来让 ninja 追踪。
+            resources/233view.ico
+            src/app/main.cpp
+            src/app/log.cpp
+            src/app/log.h
+            src/app/image_loader.cpp
+            src/app/image_loader.h
+            src/app/settings_data.cpp
+            src/app/settings_data.h
+            src/app/settings_window.cpp
+            src/app/settings_window.h
+            src/app/i18n.cpp
+            src/app/i18n.h
+            src/app/i18n_table.inc
+            src/app/default_app.cpp
+            src/app/default_app.h
+            src/app/wiki.cpp
+            src/app/wiki.h
+            src/app/ui/theme.cpp
+            src/app/ui/theme.h
+            src/app/ui/icons.cpp
+            src/app/ui/icons.h
+            src/app/canvas_widget.cpp
+            src/app/canvas_widget.h
+        )
+        set_target_properties(233View PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
+            AUTORCC ON)
+        target_include_directories(233View PRIVATE "${CMAKE_BINARY_DIR}/gen")
+        target_link_libraries(233View PRIVATE v233_core Qt6::Widgets Qt6::Gui Qt6::Svg Qt6::Concurrent dwmapi)
+
+        # SVG 等格式的离屏渲染器：缩略图扩展在 dllhost 里不能链 Qt，只能外部调用它
+        add_executable(233Render WIN32 src/tools/render_helper.cpp)
+        set_target_properties(233Render PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+        target_link_libraries(233Render PRIVATE Qt6::Gui ole32 oleaut32)
+    else()
+        message(STATUS "未找到 Qt6，跳过看图器（只构建 core / thumb / psd_dump）")
+    endif()
+endif()

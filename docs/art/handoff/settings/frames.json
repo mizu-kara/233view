@@ -1,0 +1,98 @@
+[
+  {
+    "id": "22:27",
+    "name": "SET/01 通用 · 暗 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/01-dark.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-27"
+  },
+  {
+    "id": "22:112",
+    "name": "SET/02 默认程序 · 暗 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/02-dark.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-112"
+  },
+  {
+    "id": "22:220",
+    "name": "SET/03 百科 · 暗 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/03-dark.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-220"
+  },
+  {
+    "id": "22:347",
+    "name": "SET/04 缓存 · 暗 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/04-dark.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-347"
+  },
+  {
+    "id": "22:427",
+    "name": "SET/05 快捷键 · 暗 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/05-dark.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-427"
+  },
+  {
+    "id": "22:555",
+    "name": "SET/06 关于 · 暗 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/06-dark.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-555"
+  },
+  {
+    "id": "22:665",
+    "name": "SET/01 通用 · 浅 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/01-light.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-665"
+  },
+  {
+    "id": "22:750",
+    "name": "SET/02 默认程序 · 浅 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/02-light.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-750"
+  },
+  {
+    "id": "22:858",
+    "name": "SET/03 百科 · 浅 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/03-light.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-858"
+  },
+  {
+    "id": "22:985",
+    "name": "SET/04 缓存 · 浅 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/04-light.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-985"
+  },
+  {
+    "id": "22:1065",
+    "name": "SET/05 快捷键 · 浅 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/05-light.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-1065"
+  },
+  {
+    "id": "22:1193",
+    "name": "SET/06 关于 · 浅 · 简",
+    "width": 900,
+    "height": 640,
+    "file": "figma/06-light.svg",
+    "figmaUrl": "https://www.figma.com/design/2dhOQLetskraVaECg8kz3n?node-id=22-1193"
+  }
+]

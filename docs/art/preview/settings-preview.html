@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>233VIEW 设置 · 内容预览（独立窗口 · 五语言）</title>
+<!--
+  233VIEW 设置页面预览（1x，独立窗口 900×640）
+  用途：前端做 Qt 控件前的视觉与文案校对稿，不是要发布的东西。
+  颜色 / 圆角 / 字号取自 docs/art/tokens.json。
+  文案来源：docs/08-设置页面内容.md（中文源）+ docs/09-多语言与文案对照.md（五语）。
+  说明：语言切换在预览里覆盖「外壳 / 通用 / 关于」三部分；缓存 / 文件关联 / 快捷键的译文未内嵌，
+        切到非中文时那三页会显示提示条（真机上它们同样翻，见 09）。
+-->
+<style>
+  :root {
+    --bg-base:#1E1E20; --bg-raised:#26262A; --bg-sunken:#1A1A1C;
+    --bg-hover:#303036; --bg-active:#3A3A42;
+    --border-subtle:#2E2E34; --border-strong:#3E3E46; --border-focus:#4FA8F0;
+    --text-primary:#E8E8EA; --text-secondary:#A0A0A8; --text-tertiary:#6A6A72;
+    --accent:#4FA8F0; --accent-hover:#6BB8F6; --accent-subtle:#1B2E3F;
+    --warn:#F2C14E; --danger:#FF6B6B; --ok:#4FC48A;
+    --studio:#0F0F11;
+    --font-ui:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Yu Gothic UI","Microsoft JhengHei UI",sans-serif;
+    --font-display:"Segoe UI Variable Display","Segoe UI Semibold","Microsoft YaHei UI",sans-serif;
+    --font-mono:"Cascadia Mono","Consolas","Segoe UI Mono",monospace;
+  }
+  html[data-theme="light"] {
+    --bg-base:#F5F5F7; --bg-raised:#FFFFFF; --bg-sunken:#EBEBED;
+    --bg-hover:#E8E8EC; --bg-active:#DCDCE4;
+    --border-subtle:#E4E4E8; --border-strong:#C8C8CE; --border-focus:#0B63B0;
+    --text-primary:#1C1C1E; --text-secondary:#5A5A62; --text-tertiary:#8E8E96;
+    --accent:#0B63B0; --accent-hover:#095095; --accent-subtle:#E3EEF9;
+    --warn:#8A5B00; --danger:#B3261E; --ok:#1E7A4D;
+    --studio:#D8D8DC;
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    margin:0; min-height:100vh; background:var(--studio);
+    font-family:var(--font-ui); font-size:13px; line-height:20px;
+    display:flex; flex-direction:column; align-items:center; gap:16px; padding:32px 16px 56px;
+    color:var(--text-primary); -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- 预览台（不属于窗口本体） ---------- */
+  .studio-bar { display:flex; align-items:center; gap:12px; color:#8C8C94; font-size:11px; max-width:900px; flex-wrap:wrap; }
+  .studio-bar b { color:#C9C9D0; font-weight:600; }
+  .studio-bar .sep { width:1px; height:12px; background:currentColor; opacity:.35; }
+  .studio-bar button {
+    font:inherit; font-size:11px; padding:4px 10px; border-radius:4px; cursor:pointer;
+    background:#1B1B1F; color:#D6D6DE; border:1px solid #34343B;
+  }
+  .studio-bar button:hover { background:#26262C; }
+  .studio-note { font-size:11px; color:#7A7A83; max-width:900px; }
+  .studio-note code { font-family:var(--font-mono); color:#9C9CA6; }
+
+  /* ---------- 窗口（900×640，独立页面） ---------- */
+  .win {
+    width:900px; height:640px; display:flex; flex-direction:column;
+    background:var(--bg-base); border-radius:8px; overflow:hidden;
+    box-shadow:0 16px 48px rgba(0,0,0,.42); border:1px solid var(--border-subtle);
+  }
+  /* 系统标题栏示意：真机用 Windows 自己的，不自绘 */
+  .systitle {
+    height:36px; flex:0 0 36px; display:flex; align-items:center; gap:8px;
+    padding:0 8px 0 14px; background:var(--bg-raised); border-bottom:1px solid var(--border-subtle);
+  }
+  .systitle .dot { width:14px; height:14px; border-radius:3px; background:var(--accent); opacity:.85; }
+  .systitle .t { font-size:12px; color:var(--text-secondary); }
+  .systitle .wbtn { margin-left:auto; display:flex; }
+  .systitle .wbtn i { width:44px; height:36px; display:grid; place-items:center; font-style:normal; font-size:11px; color:var(--text-tertiary); }
+
+  .body { flex:1; display:flex; min-height:0; }
+
+  nav { width:200px; flex:0 0 200px; padding:12px 12px 0; position:relative; }
+  nav button {
+    display:block; width:100%; height:36px; text-align:left; padding:0 14px;
+    font:inherit; font-size:13px; color:var(--text-secondary);
+    background:transparent; border:0; border-radius:4px; cursor:pointer;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  nav button:hover { background:var(--bg-hover); color:var(--text-primary); }
+  nav button[aria-current="true"] { background:var(--accent-subtle); color:var(--accent); font-weight:600; }
+  nav .ver { position:absolute; left:26px; bottom:20px; font-size:11px; color:var(--text-tertiary); font-family:var(--font-mono); }
+
+  main { flex:1; min-width:0; overflow-y:auto; padding:28px 32px 24px; }
+  main::-webkit-scrollbar { width:10px; }
+  main::-webkit-scrollbar-thumb { background:var(--border-strong); border-radius:999px; border:3px solid var(--bg-base); }
+  main::-webkit-scrollbar-track { background:transparent; }
+
+  .page { display:none; max-width:640px; }
+  .page.active { display:block; }
+  .page > h2 { font-family:var(--font-display); font-size:16px; font-weight:600; margin:0 0 4px; }
+  .page > .sub { font-size:12px; color:var(--text-secondary); margin:0 0 20px; }
+
+  .nolang {
+    display:none; margin:0 0 16px; padding:10px 12px; border-radius:4px; font-size:11px;
+    color:var(--text-tertiary); border:1px dashed var(--border-strong);
+  }
+  html[data-lang]:not([data-lang="zh-Hans"]) .nolang.js-noi18n { display:block; }
+
+  .card {
+    background:var(--bg-raised); border-radius:6px; padding:20px;
+    display:flex; flex-direction:column; gap:8px; margin-bottom:16px;
+  }
+  .card:last-child { margin-bottom:0; }
+  .card > .cardtitle { font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:4px; }
+
+  .row { display:flex; align-items:flex-start; gap:16px; min-height:40px; }
+  .row .rowtext { flex:1; min-width:0; }
+  .row .label { font-size:13px; font-weight:600; line-height:20px; }
+  .row .desc { font-size:11px; line-height:16px; color:var(--text-secondary); margin-top:2px; }
+  .row .desc .needrestart { color:var(--warn); }
+  .row .ctl { flex:0 0 auto; display:flex; align-items:center; gap:8px; padding-top:3px; }
+  .row.stack { flex-direction:column; align-items:stretch; }
+
+  select {
+    height:28px; min-width:180px; max-width:280px; padding:0 8px; font:inherit; font-size:12px;
+    color:var(--text-primary); background:var(--bg-raised);
+    border:1px solid var(--border-strong); border-radius:4px; cursor:pointer;
+  }
+  select:hover { border-color:var(--text-tertiary); }
+  select:focus-visible { outline:2px solid var(--border-focus); outline-offset:1px; }
+
+  .btn {
+    height:28px; padding:0 12px; font:inherit; font-size:12px; border-radius:4px; cursor:pointer;
+    background:transparent; color:var(--text-primary); border:1px solid var(--border-strong); white-space:nowrap;
+  }
+  .btn:hover { background:var(--bg-hover); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  .btn.primary:hover { background:var(--accent-hover); border-color:var(--accent-hover); }
+  .btn.danger { color:var(--danger); }
+  .btn.min { min-width:88px; }
+
+  .path {
+    flex:1; min-width:0; height:28px; display:flex; align-items:center; padding:0 8px;
+    background:var(--bg-sunken); border:1px solid var(--border-subtle); border-radius:4px;
+    font-family:var(--font-mono); font-size:11px; color:var(--text-secondary);
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; user-select:all;
+  }
+
+  /* 三选主题卡 */
+  .themecards { display:flex; gap:14px; }
+  .themecard { display:flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; }
+  .themecard .thumb {
+    width:76px; height:60px; border-radius:6px; overflow:hidden;
+    border:1px solid var(--border-strong); background:#1E1E20;
+  }
+  .themecard[aria-checked="true"] .thumb { border:2px solid var(--accent); }
+  .themecard .thumb i { display:block; font-style:normal; }
+  .themecard .thumb .bar { height:11px; background:#26262A; }
+  .themecard .thumb .pane { height:49px; background:#202022; }
+  .themecard.lightcard .thumb { background:#F5F5F7; }
+  .themecard.lightcard .thumb .bar { background:#FFF; }
+  .themecard.lightcard .thumb .pane { background:#ECECEE; }
+  .themecard.auto .thumb .bar { background:linear-gradient(90deg,#26262A 0 50%,#FFF 50% 100%); }
+  .themecard.auto .thumb .pane { background:linear-gradient(90deg,#202022 0 50%,#ECECEE 50% 100%); }
+  .themecard span { font-size:11px; color:var(--text-secondary); white-space:nowrap; }
+  .themecard[aria-checked="true"] span { color:var(--accent); font-weight:600; }
+
+  /* 百科 · 格式条 */
+  .fmtgrid { display:grid; grid-template-columns:1fr 1fr; gap:6px 16px; margin-top:4px; }
+  .fmt { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:4px; }
+  .fmt:hover { background:var(--bg-hover); }
+  .fmt .badge {
+    width:28px; height:28px; flex:0 0 28px; border-radius:6px; display:grid; place-items:center;
+    font-size:10px; font-weight:600; letter-spacing:-.02em;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);
+  }
+  .badge.ps, .badge.psb { background:#0B1B2B; color:#3FA9F5; }
+  .badge.ai  { background:#2E1A00; color:#FF9A00; font-size:11px; }
+  .badge.pdf { background:#B30B00; color:#FFFFFF; font-size:9px; }
+  .badge.eps { background:#3A3A3A; color:#D8D8D8; font-size:9px; }
+  .badge.svg { background:#8A4200; color:#FFCE7A; font-size:9px; }
+  .badge.ase { background:#2A1B3D; color:#C79BFF; font-size:9px; }
+  .badge.sai { background:#10233D; color:#6FB8FF; font-size:9px; }
+  .badge.fbx { background:#00313D; color:#4FD1E0; font-size:9px; }
+  .fmttext { flex:1; min-width:0; display:flex; flex-direction:column; line-height:15px; }
+  .fmttext b { font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fmttext i { font-size:11px; color:var(--text-secondary); font-style:normal; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fmt a { font-size:11px; color:var(--accent); white-space:nowrap; cursor:pointer; }
+
+  /* 表格 */
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; font-size:12px; height:28px; vertical-align:middle; }
+  th { font-size:11px; font-weight:600; color:var(--text-secondary); height:24px; }
+  td.mono, .mono { font-family:var(--font-mono); font-size:11px; }
+  td.right, th.right { text-align:right; }
+  .assoc td:first-child { width:76px; }
+  .assoc td:last-child { width:120px; }
+  .st-ok { color:var(--ok); } .st-none { color:var(--text-tertiary); } .st-other { color:var(--warn); }
+
+  .keys { display:flex; flex-wrap:wrap; align-items:center; gap:4px; justify-content:flex-end; }
+  kbd {
+    font-family:var(--font-mono); font-size:11px; height:20px; padding:0 6px;
+    border:1px solid var(--border-strong); border-radius:4px; background:var(--bg-sunken);
+    color:var(--text-primary); display:inline-grid; place-items:center;
+  }
+  .keygroup { margin-bottom:14px; }
+  .keygroup .gname { font-size:11px; font-weight:600; color:var(--text-secondary); margin-bottom:4px; }
+  .keygroup .krow { display:flex; justify-content:space-between; align-items:center; height:28px; }
+
+  /* 关于 */
+  .abouthead { display:flex; gap:16px; align-items:center; margin-bottom:22px; }
+  .appicon {
+    width:52px; height:52px; border-radius:11px; display:grid; place-items:center;
+    background:#26262A; color:#E8E8EA; font-family:var(--font-mono); font-size:16px; font-weight:600;
+    border:1px solid var(--border-strong);
+  }
+  .abouthead .name { font-family:var(--font-display); font-size:16px; font-weight:600; letter-spacing:.04em; }
+  .abouthead .verline { font-size:11px; color:var(--text-secondary); margin-top:2px; }
+  .kv { display:flex; align-items:center; min-height:28px; gap:16px; }
+  .kv .k { flex:0 0 84px; font-size:12px; color:var(--text-secondary); }
+  .kv .v { flex:1; min-width:0; font-size:12px; }
+  .kv .v a { color:var(--accent); text-decoration:none; }
+  .kv .v a:hover { text-decoration:underline; }
+  .secname { font-size:11px; font-weight:600; color:var(--text-secondary); margin:22px 0 6px; display:flex; justify-content:space-between; }
+  .secname a { color:var(--accent); font-weight:400; text-decoration:none; }
+  .footnote { font-size:11px; color:var(--text-tertiary); text-align:center; margin-top:26px; }
+
+  footer {
+    flex:0 0 64px; display:flex; align-items:center; justify-content:flex-end; gap:8px;
+    padding:0 32px; border-top:1px solid var(--border-subtle); background:var(--bg-base);
+  }
+</style>
+</head>
+<body>
+
+<div class="studio-bar">
+  <b>233VIEW 设置</b><span class="sep"></span>
+  <span>独立窗口 · 900×640 · 1x</span><span class="sep"></span>
+  <button id="themeToggle">切换深 / 浅</button>
+</div>
+<div class="studio-note">
+  语言下拉是活的：切到 <code>English / Italiano / 日本語 / 繁體中文</code> 可看外壳、通用页、关于页的真实排版；
+  缓存 / 文件关联 / 快捷键三页的译文未内嵌，会显示提示条 —— 五语全文见 <code>docs/09-多语言与文案对照.md</code>。
+</div>
+
+<div class="win" role="dialog" aria-label="设置">
+  <div class="systitle">
+    <span class="dot"></span>
+    <span class="t" data-i18n="winTitle">设置 · 233VIEW</span>
+    <span class="wbtn"><i>—</i><i>▢</i><i>✕</i></span>
+  </div>
+
+  <div class="body">
+    <nav id="nav">
+      <button aria-current="true" data-page="general" data-i18n="nav.general">通用</button>
+      <button data-page="default" data-i18n="nav.default">默认程序</button>
+      <button data-page="wiki" data-i18n="nav.wiki">百科</button>
+      <button data-page="cache" data-i18n="nav.cache">缓存</button>
+      <button data-page="keys" data-i18n="nav.keys">快捷键</button>
+      <button data-page="about" data-i18n="nav.about">关于</button>
+      <div class="ver">1.0.0</div>
+    </nav>
+
+    <main>
+      <!-- ============ 通用 ============ -->
+      <section class="page active" id="page-general">
+        <h2 data-i18n="nav.general">通用</h2>
+        <p class="sub" data-i18n="general.sub">这些设置只影响 233VIEW 自己的界面。</p>
+
+        <div class="card">
+          <div class="row">
+            <div class="rowtext">
+              <div class="label" data-i18n="lang.label">语言</div>
+              <div class="desc"><span data-i18n="lang.desc">切换后立即生效。</span>
+                <span data-i18n="lang.current">（当前：简体中文）</span></div>
+            </div>
+            <div class="ctl">
+              <select id="langSelect">
+                <option value="follow" data-i18n="lang.opt.follow">跟随系统</option>
+                <option value="zh-Hans" data-i18n="lang.zhHans">简体中文</option>
+                <option value="zh-Hant">繁體中文</option>
+                <option value="ja">日本語</option>
+                <option value="en">English</option>
+                <option value="it">Italiano</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row stack">
+            <div class="rowtext">
+              <div class="label" data-i18n="theme.label">主题</div>
+              <div class="desc" data-i18n="theme.desc">跟随系统时随 Windows 的浅色 / 深色设置自动切换，切换后立即生效。</div>
+            </div>
+            <div class="themecards" id="themecards" style="margin-top:10px">
+              <div class="themecard auto" role="radio" aria-checked="true" data-theme="auto" tabindex="0">
+                <div class="thumb"><i class="bar"></i><i class="pane"></i></div><span data-i18n="theme.opt.follow">跟随系统</span>
+              </div>
+              <div class="themecard" role="radio" aria-checked="false" data-theme="dark" tabindex="0">
+                <div class="thumb"><i class="bar"></i><i class="pane"></i></div><span data-i18n="theme.opt.dark">深色</span>
+              </div>
+              <div class="themecard lightcard" role="radio" aria-checked="false" data-theme="light" tabindex="0">
+                <div class="thumb"><i class="bar"></i><i class="pane"></i></div><span data-i18n="theme.opt.light">浅色</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <div class="rowtext">
+              <div class="label" data-i18n="scale.label">界面缩放</div>
+              <div class="desc"><span data-i18n="scale.desc">放大后按钮和文字更大。当前 125% ·</span>
+                <span class="needrestart" data-i18n="scale.restart"> 重启后生效</span></div>
+            </div>
+            <div class="ctl">
+              <select>
+                <option data-i18n="scale.opt.follow">跟随系统</option>
+                <option>100%</option><option>125%</option><option>150%</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 默认程序 ============ -->
+      <section class="page" id="page-default">
+        <h2 data-i18n="nav.default">默认程序</h2>
+        <p class="sub">让双击图片直接用 233VIEW 打开。</p>
+        <div class="nolang js-noi18n">预览未内嵌此页译文，五语全文见 09 文档。</div>
+
+        <div class="card">
+          <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600">
+            <span style="color:var(--ok)">✅</span>
+            <span>233VIEW 已经是打开图片的默认程序</span>
+          </div>
+          <div class="desc" style="margin-top:4px">
+            Windows 不允许程序自己改默认程序。点下面的按钮会打开系统设置，在那里选中 233VIEW 并确认。
+          </div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button class="btn primary">设为默认</button>
+            <button class="btn">重新设置</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="cardtitle">各格式当前打开方式</div>
+          <table class="assoc">
+            <thead><tr><th>扩展名</th><th>当前打开方式</th><th class="right">状态</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">.psd</td><td>Photoshop</td><td class="right st-other">⚠ 其他程序</td></tr>
+              <tr><td class="mono">.psb</td><td>Photoshop</td><td class="right st-other">⚠ 其他程序</td></tr>
+              <tr><td class="mono">.ai</td><td>233VIEW</td><td class="right st-ok">✅ 已设置</td></tr>
+              <tr><td class="mono">.pdf</td><td>233VIEW</td><td class="right st-ok">✅ 已设置</td></tr>
+              <tr><td class="mono">.eps</td><td>未设置</td><td class="right st-none">⬜ 未设置</td></tr>
+              <tr><td class="mono">.svg</td><td>233VIEW</td><td class="right st-ok">✅ 已设置</td></tr>
+              <tr><td class="mono">.png</td><td>233VIEW</td><td class="right st-ok">✅ 已设置</td></tr>
+              <tr><td class="mono">.jpg</td><td>233VIEW</td><td class="right st-ok">✅ 已设置</td></tr>
+              <tr><td class="mono">.webp</td><td>233VIEW</td><td class="right st-ok">✅ 已设置</td></tr>
+            </tbody>
+          </table>
+          <div class="desc" style="margin-top:8px">这里只做检测，不能直接改。要换默认程序请用上面的按钮。</div>
+          <div style="margin-top:12px"><button class="btn">刷新状态</button></div>
+        </div>
+
+        <div class="card">
+          <div class="cardtitle">缩略图扩展</div>
+          <div class="row">
+            <div class="rowtext"><div class="label">缩略图扩展</div>
+              <div class="desc">注册后资源管理器才会显示 PSD / AI / PDF 等的预览图，不需要管理员权限。</div></div>
+            <div class="ctl"><span class="st-ok" style="font-size:11px">✅ 已注册</span><button class="btn">注销</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 百科 ============ -->
+      <section class="page" id="page-wiki">
+        <h2>图片百科</h2>
+        <p class="sub">离线速查各格式是干什么的、谁在产生它们。</p>
+        <div class="nolang js-noi18n">预览未内嵌此页译文，五语全文见 09 文档。</div>
+
+        <div class="card">
+          <div class="desc" style="font-size:12px;color:var(--text-primary)">
+            收录 PSD、PSB、AI、PDF、EPS、SVG、ASE、SAI、FBX 九种格式：是什么、谁在产生、能不能直接打开、常见的坑。离线可看，不需要联网。
+          </div>
+          <div style="display:flex;gap:8px;margin-top:14px">
+            <button class="btn primary">打开图片百科</button>
+            <button class="btn">打开所在文件夹</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="cardtitle">按格式查看</div>
+          <div class="fmtgrid">
+            <div class="fmt"><span class="badge ps">PS</span><span class="fmttext"><b>Photoshop 分层工程文件</b><i>分层工程，最大的那类源文件</i></span><a>查看 ›</a></div>
+            <div class="fmt"><span class="badge ps">PSB</span><span class="fmttext"><b>超大尺寸的 Photoshop 工程文件</b><i>比 PSD 还能大，2 GB 以上常见</i></span><a>查看 ›</a></div>
+            <div class="fmt"><span class="badge ai">AI</span><span class="fmttext"><b>Illustrator 矢量工程文件，可含多个画板</b><i>装了 Illustrator 才是真源文件</i></span><a>查看 ›</a></div>
+            <div class="fmt"><span class="badge pdf">PDF</span><span class="fmttext"><b>排版与印刷的通用成品格式</b><i>谁都能打开，改不了源</i></span><a>查看 ›</a></div>
+            <div class="fmt"><span class="badge eps">EPS</span><span class="fmttext"><b>老式印刷用的矢量封装格式</b><i>老稿子里多，新项目少见</i></span><a>查看 ›</a></div>
+            <div class="fmt"><span class="badge svg">SVG</span><span class="fmttext"><b>网页用的矢量图形，文本可直接编辑</b><i>放大不糊，代码里能改字</i></span><a>查看 ›</a></div>
+            <div class="fmt"><span class="badge ase">ASE</span><span class="fmttext"><b>色板文件，存一组颜色</b><i>不是图，是配色表</i></span><a>查看 ›</a></div>
+            <div class="fmt"><span class="badge sai">SAI</span><span class="fmttext"><b>PaintTool SAI 的工程文件</b><i>二次元线稿常用</i></span><a>查看 ›</a></div>
+            <div class="fmt"><span class="badge fbx">FBX</span><span class="fmttext"><b>3D 模型交换格式</b><i>不是图，能出预览算额外</i></span><a>查看 ›</a></div>
+          </div>
+          <div class="desc" style="margin-top:14px;color:var(--text-tertiary)">
+            百科内容目前只有中文，界面本身会跟随上面的语言设置。
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 缓存 ============ -->
+      <section class="page" id="page-cache">
+        <h2 data-i18n="nav.cache">缓存</h2>
+        <p class="sub">没有 PDF 兼容数据的 .ai 会被转换后存在本地，避免每次重开都等 Illustrator。</p>
+        <div class="nolang js-noi18n">预览未内嵌此页译文（缓存 / 文件关联 / 快捷键），五语全文见 09 文档。</div>
+
+        <div class="card">
+          <div class="cardtitle">位置</div>
+          <div class="row">
+            <div class="rowtext"><div class="label">缓存位置</div><div class="desc">固定位置，不可修改。</div></div>
+            <div class="ctl" style="flex:1;max-width:320px">
+              <span class="path">%LOCALAPPDATA%\233View</span>
+              <button class="btn">打开目录</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="cardtitle">占用</div>
+          <div class="row" style="align-items:center;min-height:32px">
+            <div class="rowtext"><div class="label">转换缓存</div>
+              <div class="desc mono" style="font-family:var(--font-mono)">37 个文件 · 128.4 MB</div></div>
+            <div class="ctl"><button class="btn danger">清除</button></div>
+          </div>
+          <div class="row" style="align-items:center;min-height:32px">
+            <div class="rowtext"><div class="label">日志</div>
+              <div class="desc mono" style="font-family:var(--font-mono)">12 个文件 · 3.1 MB</div></div>
+            <div class="ctl"><button class="btn">打开日志目录</button></div>
+          </div>
+          <div class="row" style="align-items:center;min-height:32px;border-top:1px solid var(--border-subtle);padding-top:10px">
+            <div class="rowtext"><div class="label" style="color:var(--text-secondary)">合计</div></div>
+            <div class="ctl"><span class="mono" style="font-size:11px;color:var(--text-secondary)">131.5 MB</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="cardtitle">自动清理</div>
+          <div class="row">
+            <div class="rowtext"><div class="label">自动清理上限</div>
+              <div class="desc">超过上限时按最久未使用的顺序删除，删到上限的 80% 为止。</div></div>
+            <div class="ctl"><select>
+              <option>256 MB</option><option selected>512 MB</option>
+              <option>1 GB</option><option>2 GB</option><option>不限制</option>
+            </select></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 快捷键 ============ -->
+      <section class="page" id="page-keys">
+        <h2 data-i18n="nav.keys">快捷键</h2>
+        <p class="sub">V1.0 键位固定，不可修改。</p>
+        <div class="nolang js-noi18n">预览未内嵌此页译文（缓存 / 文件关联 / 快捷键），五语全文见 09 文档。</div>
+
+        <div class="card">
+          <div class="keygroup">
+            <div class="gname">文件</div>
+            <div class="krow"><span>打开图片</span><span class="keys"><kbd>Ctrl</kbd><kbd>O</kbd></span></div>
+          </div>
+          <div class="keygroup">
+            <div class="gname">视图</div>
+            <div class="krow"><span>适应窗口</span><span class="keys"><kbd>F</kbd></span></div>
+            <div class="krow"><span>实际大小 1:1</span><span class="keys"><kbd>1</kbd></span></div>
+            <div class="krow"><span>缩小 / 放大</span><span class="keys"><kbd>−</kbd><kbd>+</kbd></span></div>
+            <div class="krow"><span>旋转 90°</span><span class="keys"><kbd>R</kbd></span></div>
+            <div class="krow"><span>全屏</span><span class="keys"><kbd>F11</kbd></span></div>
+            <div class="krow"><span>退出全屏</span><span class="keys"><kbd>Esc</kbd></span></div>
+          </div>
+          <div class="keygroup">
+            <div class="gname">浏览</div>
+            <div class="krow"><span>上一张 / 下一张</span><span class="keys"><kbd>←</kbd><kbd>→</kbd></span></div>
+            <div class="krow"><span>上一页 / 下一页</span><span class="keys"><kbd>PgUp</kbd><kbd>PgDn</kbd></span></div>
+            <div class="krow"><span>全部画板</span><span class="keys"><kbd>0</kbd></span></div>
+          </div>
+          <div class="keygroup" style="margin-bottom:0">
+            <div class="gname">面板</div>
+            <div class="krow"><span>显示 / 隐藏侧栏</span><span class="keys"><kbd>Tab</kbd></span></div>
+            <div class="krow"><span>打开设置</span><span class="keys"><kbd>Ctrl</kbd><kbd>,</kbd></span></div>
+          </div>
+        </div>
+        <div class="footnote" style="margin-top:16px;text-align:left">V1.0 固定键位；自定义快捷键在 V1.1。</div>
+      </section>
+
+      <!-- ============ 关于 ============ -->
+      <section class="page" id="page-about">
+        <h2 data-i18n="nav.about">关于</h2>
+        <div style="height:14px"></div>
+
+        <div class="abouthead">
+          <div class="appicon">233</div>
+          <div>
+            <div class="name">233VIEW</div>
+            <div class="verline" data-i18n="about.version">版本 1.0.0（构建 20261211）</div>
+          </div>
+        </div>
+
+        <div class="kv"><div class="k" data-i18n="about.author">作者</div><div class="v">OUTMAN_2026</div></div>
+        <div class="kv">
+          <div class="k" data-i18n="about.mail">邮箱</div>
+          <div class="v"><a href="mailto:mizukinokara@gmail.com">mizukinokara@gmail.com</a></div>
+          <div><button class="btn" id="copyMail" data-i18n="about.copy">复制</button></div>
+        </div>
+        <div class="kv"><div class="k" data-i18n="about.right">版权</div><div class="v">© 2026 OUTMAN_2026</div></div>
+
+        <div class="secname"><span data-i18n="about.lic">许可</span>
+          <a href="#" data-i18n="about.licAll">查看第三方许可全文</a></div>
+        <table><tbody>
+          <tr><td>Qt 6</td><td class="right mono">LGPL-3.0</td></tr>
+          <tr><td>PDFium</td><td class="right mono">BSD-3-Clause</td></tr>
+          <tr><td>miniz</td><td class="right mono">MIT</td></tr>
+          <tr><td>ufbx</td><td class="right mono">MIT</td></tr>
+          <tr><td data-i18n="about.self">233VIEW 自有代码</td><td class="right mono">MIT</td></tr>
+        </tbody></table>
+
+        <div class="secname"><span data-i18n="about.loc">位置</span></div>
+        <table><tbody>
+          <tr><td style="width:64px" data-i18n="about.loc1">配置</td>
+            <td class="mono" style="color:var(--text-secondary)">%APPDATA%\233View\settings.ini</td>
+            <td class="right" style="width:64px"><button class="btn" style="height:24px" data-i18n="about.open">打开</button></td></tr>
+          <tr><td data-i18n="about.loc2">缓存</td>
+            <td class="mono" style="color:var(--text-secondary)">%LOCALAPPDATA%\233View</td>
+            <td class="right"><button class="btn" style="height:24px" data-i18n="about.open">打开</button></td></tr>
+          <tr><td data-i18n="about.loc3">日志</td>
+            <td class="mono" style="color:var(--text-secondary)">%LOCALAPPDATA%\233View\logs</td>
+            <td class="right"><button class="btn" style="height:24px" data-i18n="about.open">打开</button></td></tr>
+        </tbody></table>
+
+        <div style="display:flex;gap:8px;margin-top:20px">
+          <button class="btn" data-i18n="about.log">查看更新日志</button>
+          <button class="btn" data-i18n="about.diag">复制诊断信息</button>
+        </div>
+
+        <div class="footnote" data-i18n="about.foot">233VIEW 不联网、不收集任何使用数据，所有设置只保存在本机。</div>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <button class="btn" id="restore" data-i18n="footer.restore">恢复本页默认</button>
+    <button class="btn primary min" data-i18n="footer.close">关闭</button>
+  </footer>
+</div>
+
+<script>
+/* ---------- 五语文案（未登记的 key 回退中文原文） ---------- */
+const I18N = {
+  'zh-Hant': {
+    'winTitle':'設定 · 233VIEW',
+    'nav.general':'一般','nav.default':'預設程式','nav.wiki':'百科','nav.cache':'快取','nav.keys':'快速鍵','nav.about':'關於',
+    'general.sub':'這些設定只影響 233VIEW 自己的介面。',
+    'lang.label':'語言','lang.desc':'切換後立即生效。','lang.current':'（目前：繁體中文）',
+    'lang.opt.follow':'跟隨系統','lang.zhHans':'简体中文',
+    'theme.label':'主題','theme.desc':'跟隨系統時會隨 Windows 的淺色 / 深色設定自動切換，切換後立即生效。',
+    'theme.opt.follow':'跟隨系統','theme.opt.dark':'深色','theme.opt.light':'淺色',
+    'scale.label':'介面縮放','scale.desc':'放大後按鈕和文字會更大。目前 125% ·','scale.restart':' 重新啟動後生效',
+    'scale.opt.follow':'跟隨系統',
+    'footer.restore':'還原本頁預設','footer.close':'關閉',
+    'about.version':'版本 1.0.0（組建 20261211）','about.author':'作者','about.mail':'電子郵件',
+    'about.copy':'複製','about.right':'版權','about.lic':'授權','about.licAll':'檢視第三方授權全文',
+    'about.self':'233VIEW 自有程式碼','about.loc':'位置','about.loc1':'設定','about.loc2':'快取','about.loc3':'記錄檔',
+    'about.open':'開啟','about.log':'檢視更新記錄','about.diag':'複製診斷資訊',
+    'about.foot':'233VIEW 不連網、不收集任何使用資料，所有設定只保存在本機。'
+  },
+  'ja': {
+    'winTitle':'設定 · 233VIEW',
+    'nav.general':'一般','nav.default':'既定のアプリ','nav.wiki':'百科','nav.cache':'キャッシュ','nav.keys':'ショートカット','nav.about':'233VIEW について',
+    'general.sub':'ここでの設定は 233VIEW の画面だけに反映されます。',
+    'lang.label':'言語','lang.desc':'切り替えるとすぐに反映されます。','lang.current':'（現在：日本語）',
+    'lang.opt.follow':'システム設定に従う','lang.zhHans':'简体中文',
+    'theme.label':'テーマ','theme.desc':'システム設定に従う場合、Windows のライト / ダーク設定に合わせて自動で切り替わります。切り替えはすぐに反映されます。',
+    'theme.opt.follow':'システム設定に従う','theme.opt.dark':'ダーク','theme.opt.light':'ライト',
+    'scale.label':'画面の拡大率','scale.desc':'大きくするとボタンと文字が大きくなります。現在 125% ·','scale.restart':' 再起動後に反映',
+    'scale.opt.follow':'システム設定に従う',
+    'footer.restore':'このページを初期値に戻す','footer.close':'閉じる',
+    'about.version':'バージョン 1.0.0（ビルド 20261211）','about.author':'作成者','about.mail':'メール',
+    'about.copy':'コピー','about.right':'著作権','about.lic':'ライセンス','about.licAll':'サードパーティライセンス全文を表示',
+    'about.self':'233VIEW 独自コード','about.loc':'保存場所','about.loc1':'設定','about.loc2':'キャッシュ','about.loc3':'ログ',
+    'about.open':'開く','about.log':'変更履歴を表示','about.diag':'診断情報をコピー',
+    'about.foot':'233VIEW はネットワークに接続せず、利用データも収集しません。設定はすべてこの PC にのみ保存されます。'
+  },
+  'en': {
+    'winTitle':'Settings · 233VIEW',
+    'nav.general':'General','nav.default':'Default apps','nav.wiki':'Wiki','nav.cache':'Cache','nav.keys':'Shortcuts','nav.about':'About',
+    'general.sub':'These settings affect 233VIEW only.',
+    'lang.label':'Language','lang.desc':'Changes apply immediately.','lang.current':'(current: English)',
+    'lang.opt.follow':'Follow system',
+    'theme.label':'Theme','theme.desc':'With Follow system the theme tracks your Windows light/dark setting. Changes apply immediately.',
+    'theme.opt.follow':'Follow system','theme.opt.dark':'Dark','theme.opt.light':'Light',
+    'scale.label':'Interface scale','scale.desc':'Makes buttons and text larger. Currently 125% ·','scale.restart':' applies after restart',
+    'scale.opt.follow':'Follow system',
+    'footer.restore':'Restore page defaults','footer.close':'Close',
+    'about.version':'Version 1.0.0 (build 20261211)','about.author':'Author','about.mail':'Email',
+    'about.copy':'Copy','about.right':'Copyright','about.lic':'Licenses','about.licAll':'View full third-party licenses',
+    'about.self':'233VIEW own code','about.loc':'Locations','about.loc1':'Settings','about.loc2':'Cache','about.loc3':'Logs',
+    'about.open':'Open','about.log':'View changelog','about.diag':'Copy diagnostics',
+    'about.foot':'233VIEW does not connect to the internet, collects no usage data, and keeps every setting on this PC.'
+  },
+  'it': {
+    'winTitle':'Impostazioni · 233VIEW',
+    'nav.general':'Generale','nav.default':'App predefinite','nav.wiki':'Wiki','nav.cache':'Cache','nav.keys':'Scorciatoie','nav.about':'Informazioni',
+    'general.sub':'Queste impostazioni riguardano solo 233VIEW.',
+    'lang.label':'Lingua','lang.desc':'Le modifiche hanno effetto immediato.','lang.current':'(attuale: Italiano)',
+    'lang.opt.follow':'Segui il sistema',
+    'theme.label':'Tema','theme.desc':'Con Segui il sistema il tema segue l\'impostazione chiara/scura di Windows. Le modifiche hanno effetto immediato.',
+    'theme.opt.follow':'Segui il sistema','theme.opt.dark':'Scuro','theme.opt.light':'Chiaro',
+    'scale.label':'Scala dell\'interfaccia','scale.desc':'Ingrandisce pulsanti e testo. Attuale 125% ·','scale.restart':' richiede il riavvio',
+    'scale.opt.follow':'Segui il sistema',
+    'footer.restore':'Ripristina questa pagina','footer.close':'Chiudi',
+    'about.version':'Versione 1.0.0 (build 20261211)','about.author':'Autore','about.mail':'Email',
+    'about.copy':'Copia','about.right':'Copyright','about.lic':'Licenze','about.licAll':'Vedi le licenze complete',
+    'about.self':'Codice 233VIEW','about.loc':'Percorsi','about.loc1':'Impostazioni','about.loc2':'Cache','about.loc3':'Registri',
+    'about.open':'Apri','about.log':'Vedi le novità','about.diag':'Copia diagnostica',
+    'about.foot':'233VIEW non si connette a Internet, non raccoglie dati d\'uso e salva tutte le impostazioni su questo PC.'
+  }
+};
+
+/* 两个只出现在反馈态的短词，单独补齐 */
+const EXTRA = {
+  'zh-Hant': { 'about.copied':'已複製', 'footer.restored':'已還原' },
+  'ja':      { 'about.copied':'コピーしました', 'footer.restored':'初期値に戻しました' },
+  'en':      { 'about.copied':'Copied', 'footer.restored':'Restored' },
+  'it':      { 'about.copied':'Copiato', 'footer.restored':'Ripristinato' }
+};
+for (const k in EXTRA) Object.assign(I18N[k] || (I18N[k] = {}), EXTRA[k]);
+
+/* 记录中文原文，切换语言时用来回退 */
+const ZH = {};
+for (const el of document.querySelectorAll('[data-i18n]')) ZH[el.dataset.i18n] = el.textContent;
+
+function applyLang(lang) {
+  const dict = I18N[lang] || null;
+  for (const el of document.querySelectorAll('[data-i18n]')) {
+    const k = el.dataset.i18n;
+    el.textContent = dict && dict[k] ? dict[k] : ZH[k];
+  }
+  document.documentElement.dataset.lang = dict ? lang : 'zh-Hans';
+}
+
+/* ---------- 分区切换 ---------- */
+const nav = document.getElementById('nav');
+nav.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-page]');
+  if (!btn) return;
+  for (const b of nav.querySelectorAll('button[data-page]')) b.removeAttribute('aria-current');
+  btn.setAttribute('aria-current', 'true');
+  for (const p of document.querySelectorAll('.page')) p.classList.remove('active');
+  document.getElementById('page-' + btn.dataset.page).classList.add('active');
+  document.querySelector('main').scrollTop = 0;
+});
+
+/* ---------- 深 / 浅（预览台用） ---------- */
+document.getElementById('themeToggle').addEventListener('click', () => {
+  const html = document.documentElement;
+  html.dataset.theme = html.dataset.theme === 'light' ? 'dark' : 'light';
+});
+
+/* ---------- 主题三选卡 ---------- */
+for (const card of document.querySelectorAll('#themecards .themecard')) {
+  card.addEventListener('click', () => {
+    for (const c of document.querySelectorAll('#themecards .themecard')) c.setAttribute('aria-checked', 'false');
+    card.setAttribute('aria-checked', 'true');
+    document.documentElement.dataset.theme = card.dataset.theme === 'light' ? 'light' : 'dark';
+  });
+}
+
+/* ---------- 语言下拉 ---------- */
+document.getElementById('langSelect').addEventListener('change', e => {
+  const v = e.target.value;
+  applyLang(v === 'follow' ? 'zh-Hans' : v);
+  // 下拉本身的选项标签也随语言走（除各语言自称）
+  const opts = e.target.options;
+  const zhHans = '简体中文';
+  opts[0].textContent = (I18N[v] || {})['lang.opt.follow'] || ZH['lang.opt.follow'];
+  opts[1].textContent = zhHans;
+  opts[2].textContent = '繁體中文';
+  opts[3].textContent = '日本語';
+  opts[4].textContent = 'English';
+  opts[5].textContent = 'Italiano';
+});
+
+/* ---------- 复制反馈 ---------- */
+document.getElementById('copyMail').addEventListener('click', e => {
+  const btn = e.currentTarget;
+  navigator.clipboard?.writeText('mizukinokara@gmail.com');
+  btn.textContent = (I18N[document.documentElement.dataset.lang] || {})['about.copied'] || '已复制';
+  btn.disabled = true;
+  setTimeout(() => {
+    btn.textContent = (I18N[document.documentElement.dataset.lang] || {})['about.copy'] || ZH['about.copy'];
+    btn.disabled = false;
+  }, 2000);
+});
+
+/* ---------- 恢复默认反馈 ---------- */
+document.getElementById('restore').addEventListener('click', e => {
+  const btn = e.currentTarget;
+  const old = btn.textContent;
+  btn.textContent = (I18N[document.documentElement.dataset.lang] || {})['footer.restored'] || '已恢复';
+  btn.disabled = true;
+  setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 1800);
+});
+</script>
+</body>
+</html>

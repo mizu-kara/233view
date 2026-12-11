@@ -1,0 +1,63 @@
+# register-thumb.ps1 -- register / unregister the 233View thumbnail handler
+# usage:
+#   .\register-thumb.ps1 -Dll <path to 233View.Thumb.dll>              # HKCU, no admin
+#   .\register-thumb.ps1 -Dll ... -Scope Machine                      # HKLM, needs admin
+#   .\register-thumb.ps1 -Dll ... -Unregister                         # unregister
+param(
+    [Parameter(Mandatory = $true)][string]$Dll,
+    [ValidateSet('User', 'Machine')][string]$Scope = 'User',
+    [switch]$Unregister
+)
+
+$ErrorActionPreference = 'Stop'
+
+# {7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}
+$CLSID = '{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}'
+$THUMB_HANDLER = '{e357fccd-a995-4576-b01f-234630154e96}'
+$EXTENSIONS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg', 
+                '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tif', '.tiff', 
+                '.ico', '.heic', '.heif', '.avif', '.jxr', '.wdp')
+$NAME = '233View Thumbnail Provider'
+
+Add-Type -Namespace V233 -Name Shell -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("shell32.dll")]
+public static extern void SHChangeNotify(int eventId, uint flags, System.IntPtr item1, System.IntPtr item2);
+'@
+
+function Get-Root {
+    if ($Scope -eq 'Machine') { 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Classes' }
+    else { 'Registry::HKEY_CURRENT_USER\Software\Classes' }
+}
+
+$root = Get-Root
+$dllPath = (Resolve-Path -LiteralPath $Dll).Path
+
+if ($Unregister) {
+    foreach ($ext in $EXTENSIONS) {
+        $p = "$root\$ext\ShellEx\$THUMB_HANDLER"
+        if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
+    }
+    $p = "$root\CLSID\$CLSID"
+    if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
+} else {
+    New-Item -Path "$root\CLSID\$CLSID" -Force | Out-Null
+    Set-ItemProperty -LiteralPath "$root\CLSID\$CLSID" -Name '(default)' -Value $NAME
+    New-Item -Path "$root\CLSID\$CLSID\InprocServer32" -Force | Out-Null
+    Set-ItemProperty -LiteralPath "$root\CLSID\$CLSID\InprocServer32" -Name '(default)' -Value $dllPath
+    Set-ItemProperty -LiteralPath "$root\CLSID\$CLSID\InprocServer32" -Name 'ThreadingModel' -Value 'Apartment'
+
+    foreach ($ext in $EXTENSIONS) {
+        $p = "$root\$ext\ShellEx\$THUMB_HANDLER"
+        New-Item -Path $p -Force | Out-Null
+        Set-ItemProperty -LiteralPath $p -Name '(default)' -Value $CLSID
+        "registered $ext -> $CLSID"
+    }
+    "registered CLSID -> $dllPath  (scope=$Scope)"
+}
+
+# clear the thumbnail cache and notify the shell
+Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Explorer" -Filter 'thumbcache_*.db' -ErrorAction SilentlyContinue |
+    ForEach-Object { try { Remove-Item $_.FullName -Force -ErrorAction Stop; "cleared $($_.Name)" } catch { "skip $($_.Name): $($_.Exception.Message)" } }
+
+[V233.Shell]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)  # SHCNE_ASSOCCHANGED
+"notified shell"

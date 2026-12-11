@@ -1,0 +1,66 @@
+{
+  "width": 8,
+  "height": 4,
+  "cases": [
+    {
+      "name": "rgb8_rle",
+      "path": "F:\\jiujiview\\tests\\fixtures\\syn\\rgb8_rle.psd",
+      "width": 8,
+      "height": 4
+    },
+    {
+      "name": "rgb8_raw",
+      "path": "F:\\jiujiview\\tests\\fixtures\\syn\\rgb8_raw.psd",
+      "width": 8,
+      "height": 4
+    },
+    {
+      "name": "rgb8_zip",
+      "path": "F:\\jiujiview\\tests\\fixtures\\syn\\rgb8_zip.psd",
+      "width": 8,
+      "height": 4
+    },
+    {
+      "name": "rgb8_zippred",
+      "path": "F:\\jiujiview\\tests\\fixtures\\syn\\rgb8_zippred.psd",
+      "width": 8,
+      "height": 4
+    },
+    {
+      "name": "cmyk8",
+      "path": "F:\\jiujiview\\tests\\fixtures\\syn\\cmyk8.psd",
+      "width": 8,
+      "height": 4
+    },
+    {
+      "name": "rgb16",
+      "path": "F:\\jiujiview\\tests\\fixtures\\syn\\rgb16.psd",
+      "width": 8,
+      "height": 4
+    },
+    {
+      "name": "rgb32",
+      "path": "F:\\jiujiview\\tests\\fixtures\\syn\\rgb32.psd",
+      "width": 8,
+      "height": 4
+    },
+    {
+      "name": "gray8",
+      "path": "F:\\jiujiview\\tests\\fixtures\\syn\\gray8.psd",
+      "width": 8,
+      "height": 4
+    },
+    {
+      "name": "indexed8",
+      "path": "F:\\jiujiview\\tests\\fixtures\\syn\\indexed8.psd",
+      "width": 8,
+      "height": 4
+    },
+    {
+      "name": "rgba8",
+      "path": "F:\\jiujiview\\tests\\fixtures\\syn\\rgba8.psd",
+      "width": 8,
+      "height": 4
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+* text=auto
+
+# Windows scripts keep CRLF
+*.ps1  text eol=crlf
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+
+# text sources
+*.cpp  text
+*.h    text
+*.hpp  text
+*.c    text
+*.md   text
+*.json text
+*.csv  text
+*.svg  text
+*.py   text
+*.qrc  text
+*.rc   text
+*.def  text
+*.inc  text
+*.in   text
+*.html text
+*.ini  text
+
+# binaries
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.bmp  binary
+*.tiff binary
+*.ico  binary
+*.zip  binary
+*.dll  binary
+*.lib  binary
+*.exe  binary
+*.pdf  binary
+*.psd  binary
+*.psb  binary
+*.ai   binary
+*.eps  binary
+*.ase  binary
+*.aseprite binary
+*.sai  binary
+*.fbx  binary
+*.dds  binary
+*.heic binary
+*.avif binary
+*.jxl  binary
+*.jxr  binary
+*.ttf  binary

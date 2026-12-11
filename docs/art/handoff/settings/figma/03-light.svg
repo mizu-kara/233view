@@ -1,0 +1,179 @@
+<svg width="900" height="640" viewBox="0 0 900 640" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_22_858)">
+<rect width="900" height="640" rx="7" fill="#F5F5F7"/>
+<rect width="900" height="36" transform="translate(1 1)" fill="white"/>
+<g clip-path="url(#clip1_22_858)">
+<path d="M15 13.7178H15.0438V13.4986H15.0877V13.3233H15.1315V13.1918H15.1753V13.0603H15.2192V12.9288L15.3507 12.7534V12.6658H15.3945V12.5781L15.5699 12.4027V12.3151L15.7014 12.2274V12.1397L16.1397 11.7014H16.2274L16.3151 11.5699H16.4027L16.5781 11.3945L16.9288 11.263V11.2192L17.3233 11.1315V11.0877H17.4986V11.0438H17.7178V11H28.2822V11.0438H28.5014V11.0877H28.6767V11.1315H28.8082V11.1753H28.9397V11.2192H29.0712L29.2466 11.3507H29.3342V11.3945H29.4219L29.5973 11.5699H29.6849L29.7288 11.6575H29.8164L30.2986 12.1397V12.2274L30.4301 12.3151V12.4027L30.6055 12.5781L30.737 12.9288H30.7808L30.8685 13.3233H30.9123V13.4986H30.9562V13.7178H31V24.2822H30.9562V24.5014H30.9123V24.6767H30.8685V24.8082H30.8247V24.9397H30.7808V25.0712L30.6493 25.2466V25.3342H30.6055V25.4219L30.4301 25.5973V25.6849L30.2986 25.7726V25.8603L29.8603 26.2986H29.7726L29.6849 26.4301H29.5973L29.5534 26.5178H29.4658L29.4219 26.6055L29.1589 26.6932V26.737H29.0274L28.9397 26.8247L28.6767 26.8685V26.9123H28.5014V26.9562H28.2384V27H17.7616V26.9562H17.4986V26.9123L17.0603 26.8247L16.9726 26.737H16.8411L16.7534 26.6493H16.6658L16.5342 26.5178H16.4466L16.2274 26.2986H16.1397L15.7014 25.8603V25.7726L15.5699 25.6849L15.4822 25.4658L15.3945 25.4219L15.263 25.0712H15.2192L15.1315 24.6767H15.0877V24.5014H15.0438V24.2822H15V13.7178Z" fill-rule="evenodd" clip-rule="evenodd" fill="#F7EE13"/>
+<path d="M15.6136 14.1561H15.6575V13.7616H15.7013V13.5424H15.7452V13.4109H15.789V13.2794L15.9205 13.1041V13.0164H15.9643V12.9287H16.0082V12.841L16.0958 12.7972V12.7095L16.2712 12.578V12.4904L16.4904 12.2712H16.578L16.7095 12.0958H16.7972L16.841 12.0082L17.2794 11.8328V11.789L17.5424 11.7452V11.7013H17.7616V11.6575H18.1123V11.6136H27.8876V11.6575H28.2383V11.7013H28.4575V11.7452H28.589V11.789H28.7205L28.8958 11.9205H28.9835V11.9643H29.0712V12.0082H29.1589L29.2027 12.0958H29.2904L29.4219 12.2712H29.5095L29.7287 12.4904V12.578L29.9917 12.841L30.1671 13.2794H30.2109L30.2547 13.5424H30.2986L30.3424 14.1561H30.3862V23.8438H30.3424V24.2383H30.2986V24.4136H30.2547V24.589H30.2109V24.7205L30.0794 24.8958V24.9835H30.0356V25.0712L29.9479 25.115V25.2027L29.8602 25.2465V25.3342L29.6849 25.4657V25.5534L29.5534 25.6849H29.4657L29.3342 25.8602L29.115 25.9479L29.0712 26.0356L28.8082 26.1232V26.1671H28.6767L28.589 26.2547L28.2383 26.2986V26.3424H26.7479L26.7041 26.4739L26.3095 26.8684H25.2136V26.7808L25.3452 26.7369L25.6082 26.4739L25.652 26.3424H17.7616V26.2986H17.5863V26.2547L17.3232 26.2109V26.1671H17.1917L17.0164 26.0356H16.9287L16.8849 25.9479H16.7972L16.7534 25.8602H16.6657L16.5342 25.6849H16.4465L16.315 25.5534V25.4657L16.1397 25.3342L16.052 25.115L15.9643 25.0712L15.8328 24.7205H15.789V24.589H15.7452L15.7013 24.2383H15.6575V23.7999H15.6136V14.1561Z" fill-rule="evenodd" clip-rule="evenodd" fill="black"/>
+<path d="M16.1398 17.2247L16.3151 17.0055H16.4466V16.9617L17.8055 16.7425L17.8932 16.6548H17.9809L18.0247 16.5671H18.1124L18.2877 16.3918V16.3041L18.3754 16.2603L18.4631 15.9973H18.5069L18.5507 15.6904H18.5946L18.7699 14.2L18.8576 14.1123V14.0247H18.9453V13.9808H19.2521L19.3836 14.1123L19.4274 14.3315H19.4713V14.6822H19.5151L19.6028 15.6027H19.6466L19.6905 15.9534H19.7343V16.0849L19.8658 16.2603V16.348L20.085 16.5671L20.4357 16.6986V16.7425L21.9261 17.0493L22.0137 17.137V17.2685H22.0576V17.4877H22.0137V17.6192L21.8384 17.7507H21.7507V17.7945L21.137 17.8384V17.8822H20.874V17.926H20.6987V17.9699H20.5233V18.0137H20.3918L20.2165 18.1452H20.1288L19.8658 18.4082L19.7781 18.6712H19.7343V18.8027H19.6905V18.9343H19.6466L19.4274 20.5562L19.2521 20.7753H18.9891L18.7699 20.5562L18.6822 19.7671H18.6384V19.4164H18.5946V19.0658H18.5507L18.5069 18.7589L18.3754 18.5836V18.4959H18.3316V18.4082L18.0685 18.1452L17.8055 18.0575V18.0137H17.674V17.9699L17.1042 17.926V17.8822H16.8411V17.8384H16.622V17.7945L16.3151 17.7507L16.1398 17.5315V17.2247ZM19.0768 22.6164L19.1206 22.5726H19.3836V22.5288H19.6905V22.4849H19.9973L20.085 22.5726V22.6603L20.2603 22.7918V22.8795L20.348 22.9233L20.6548 22.3534L21.6631 22.2219V22.1781H21.9699V22.1343H22.2329V22.0904H22.5398V22.0466H22.8028V22.0027H23.1096V21.9589H23.3726V21.9151H23.6795V21.8712H23.9425V21.8274H24.2494V21.7836H24.5124V21.7397H24.8631L24.9946 22.0466H25.0384V22.1781L25.1699 22.3534V22.4411H25.2137V22.5288H25.2576V22.6164H25.3014V22.7041H25.3453L25.8274 21.5644L27.537 21.3014L27.3617 22.0027L27.274 22.0904V22.2219L27.1863 22.3096V22.4411L27.0548 22.6164V22.7041H27.011V22.7918L26.9233 22.8356L26.8795 23.011L26.7042 23.1863V23.274L26.6165 23.3178V23.4055L26.1781 23.8438V23.9315L26.0905 23.9753L26.0028 24.2384H25.9589V24.6767H26.0028L26.0466 24.8521L26.1343 24.8959V24.9836L26.2658 25.1151L26.485 25.2027L26.5288 25.2904H26.6165L26.7918 25.4658L26.8357 25.6411H26.8795V25.8164H26.9233L26.8357 26.2548L26.7042 26.3863V26.474L26.3096 26.8685H25.2137V26.7808L25.3453 26.737L25.6083 26.474L25.6959 26.2548L25.7836 26.211L25.8274 25.9041L25.6521 25.6849L25.4768 25.6411V25.5973H25.3453L25.3014 25.5096H25.2137L24.9946 25.2904L24.9507 24.6767L24.9946 24.6329H24.9069L24.8631 24.7206L24.6 24.8082V24.8521L24.3809 24.8959V24.9397L23.9425 25.0274V25.0712H23.7233V25.1151H22.4083V25.0712L21.9261 25.0274V24.9836H21.7507V24.9397L21.3124 24.8521L21.2247 24.7644H21.0932L20.9179 24.6329H20.8302L20.6987 24.5014H20.611L20.4357 24.326H20.348L20.2603 24.1945H20.1726L19.6466 23.6685V23.5808L19.5151 23.4932L19.4274 23.274L19.3398 23.2301L19.2959 23.0548L19.2083 23.011L19.0768 22.6164ZM23.5042 15.9096H23.548L23.5918 15.6904L23.7672 15.5589L24.4247 15.4712V15.4274H24.6877V15.3836L25.2137 15.3397L25.3014 15.2521L25.5206 15.2082L25.5644 15.1206H25.6521L25.9151 14.8575L25.9589 14.6822L26.0466 14.6384L26.0905 14.4192H26.1343L26.1781 14.0685H26.222L26.2658 13.3671H26.3096L26.3535 12.7096H26.3973L26.4411 12.4027L26.5726 12.2712H26.9233L27.0548 12.4027L27.0987 12.6219H27.1425L27.3179 14.1123H27.3617L27.4494 14.5945L27.537 14.6822V14.7699L27.6247 14.8137V14.9014L27.8 15.0767H27.8877L27.9316 15.1644L28.1069 15.2082V15.2521H28.2384V15.2959H28.3699V15.3397L29.7726 15.6027L29.8165 15.6904H29.9042L29.948 15.8658H29.9918V16.0849H29.948V16.2164L29.685 16.4356L28.8083 16.5233V16.5671L28.2384 16.6548L28.1507 16.7425H28.0192L27.9754 16.8301H27.8877L27.8439 16.9178H27.7562L27.6685 17.0055V17.0932L27.5809 17.137L27.4932 17.4H27.4494L27.3617 17.8384H27.3179L27.2302 18.6712H27.1863L27.1425 19.4164H27.0987L27.0548 19.5918L26.9672 19.6795L26.748 19.7233V19.6795H26.5726L26.3973 19.4603L26.1781 17.7507H26.1343L26.0905 17.4438L25.9589 17.2685V17.1808L25.8274 17.0932V17.0055L25.7398 16.9178H25.6521L25.5644 16.7863L25.3891 16.7425V16.6986H25.2576V16.6548L24.7316 16.611V16.5671H24.4685V16.5233L24.0302 16.4795V16.4356H23.811L23.548 16.2164L23.5042 15.9096Z" fill-rule="evenodd" clip-rule="evenodd" fill="#FFE209"/>
+</g>
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="12" letter-spacing="0em"><tspan x="39" y="23.3636">&#x8bbe;&#x7f6e; &#xb7; 233VIEW</tspan></text>
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="14" letter-spacing="0em"><tspan x="779" y="24.0909">&#x2014;</tspan></text>
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="14" letter-spacing="0em"><tspan x="825.5" y="24.0909">&#x25a1;</tspan></text>
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="14" letter-spacing="0em"><tspan x="873" y="24.0909">&#xd7;</tspan></text>
+<g clip-path="url(#clip2_22_858)">
+<rect width="900" height="540" transform="translate(1 37)" fill="#F5F5F7"/>
+<rect width="200" height="540" transform="translate(1 37)" fill="#EBEBED"/>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" letter-spacing="0em"><tspan x="41" y="75.7273">&#x901a;&#x7528;</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" letter-spacing="0em"><tspan x="41" y="115.727">&#x9ed8;&#x8ba4;&#x7a0b;&#x5e8f;</tspan></text>
+<rect x="1" y="133" width="200" height="36" rx="4" fill="#E3EEF9"/>
+<text fill="#0B63B0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" font-weight="600" letter-spacing="0em"><tspan x="41" y="155.727">&#x767e;&#x79d1;</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" letter-spacing="0em"><tspan x="41" y="195.727">&#x7f13;&#x5b58;</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" letter-spacing="0em"><tspan x="41" y="235.727">&#x5feb;&#x6377;&#x952e;</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" letter-spacing="0em"><tspan x="41" y="275.727">&#x5173;&#x4e8e;</tspan></text>
+<text fill="#676771" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="15" y="551.5">1.0.0</tspan></text>
+<g clip-path="url(#clip3_22_858)">
+<g clip-path="url(#clip4_22_858)">
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="16" font-weight="600" letter-spacing="0em"><tspan x="233" y="84.3182">&#x56fe;&#x7247;&#x767e;&#x79d1;</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="12" letter-spacing="0em"><tspan x="233" y="103.864">&#x79bb;&#x7ebf;&#x901f;&#x67e5;&#x5404;&#x683c;&#x5f0f;&#x662f;&#x5e72;&#x4ec0;&#x4e48;&#x7684;&#x3001;&#x8c01;&#x5728;&#x4ea7;&#x751f;&#x5b83;&#x4eec;&#x3002;</tspan></text>
+</g>
+<rect x="233" y="123" width="636" height="106" rx="6" fill="white"/>
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="12" letter-spacing="0em"><tspan x="253" y="154.864">&#x6536;&#x5f55; PSD&#x3001;PSB&#x3001;AI&#x3001;PDF&#x3001;EPS&#x3001;SVG&#x3001;ASE&#x3001;SAI&#x3001;FBX &#x4e5d;&#x79cd;&#x683c;&#x5f0f;&#xff1a;&#x662f;&#x4ec0;&#x4e48;&#x3001;&#x8c01;&#x5728;&#x4ea7;&#x751f;&#x3001;&#x80fd;&#x4e0d;&#x80fd;&#x76f4;&#x63a5;&#x6253;&#x5f00;&#x3001;&#x5e38;</tspan><tspan x="253" y="169.864">&#x89c1;&#x7684;&#x5751;&#x3002;&#x79bb;&#x7ebf;&#x53ef;&#x770b;&#xff0c;&#x4e0d;&#x9700;&#x8981;&#x8054;&#x7f51;&#x3002;</tspan></text>
+<rect x="253" y="181" width="108" height="28" rx="4" fill="#0B63B0"/>
+<text fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="12" font-weight="600" letter-spacing="0em"><tspan x="271" y="199.364">&#x6253;&#x5f00;&#x56fe;&#x7247;&#x767e;&#x79d1;</tspan></text>
+<rect x="369.5" y="181.5" width="117" height="27" rx="3.5" stroke="#C8C8CE"/>
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="12" letter-spacing="0em"><tspan x="386" y="199.364">&#x6253;&#x5f00;&#x6240;&#x5728;&#x6587;&#x4ef6;&#x5939;</tspan></text>
+<rect x="233" y="245" width="636" height="368" rx="6" fill="white"/>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="12" font-weight="600" letter-spacing="0em"><tspan x="253" y="276.864">&#x6309;&#x683c;&#x5f0f;&#x67e5;&#x770b;</tspan></text>
+<g clip-path="url(#clip5_22_858)">
+<g clip-path="url(#clip6_22_858)">
+<rect x="253" y="300" width="28" height="28" rx="6" fill="#0B1B2B"/>
+<text fill="#3FA9F5" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="10" font-weight="600" letter-spacing="0em"><tspan x="260.5" y="317.636">PS</tspan></text>
+<g clip-path="url(#clip7_22_858)">
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" font-weight="600" letter-spacing="0em"><tspan x="289" y="311.227">PSD</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="289" y="327">Photoshop &#x5206;&#x5c42;&#x5de5;&#x7a0b;&#x6587;&#x4ef6;</tspan></text>
+</g>
+<text fill="#0B63B0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="493" y="318">&#x67e5;&#x770b; &#x203a;</tspan></text>
+<rect x="559" y="300" width="28" height="28" rx="6" fill="#0B1B2B"/>
+<text fill="#3FA9F5" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="10" font-weight="600" letter-spacing="0em"><tspan x="563" y="317.636">PSB</tspan></text>
+<g clip-path="url(#clip8_22_858)">
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" font-weight="600" letter-spacing="0em"><tspan x="595" y="311.227">PSB</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="595" y="327">&#x8d85;&#x5927;&#x5c3a;&#x5bf8;&#x7684; Photoshop &#x5de5;&#x7a0b;&#x6587;&#x4ef6;</tspan></text>
+</g>
+<text fill="#0B63B0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="799" y="318">&#x67e5;&#x770b; &#x203a;</tspan></text>
+</g>
+<g clip-path="url(#clip9_22_858)">
+<rect x="253" y="358" width="28" height="28" rx="6" fill="#2E1A00"/>
+<text fill="#FF9A00" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="10" font-weight="600" letter-spacing="0em"><tspan x="262" y="375.636">AI</tspan></text>
+<g clip-path="url(#clip10_22_858)">
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" font-weight="600" letter-spacing="0em"><tspan x="289" y="369.227">AI</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="289" y="385">Illustrator &#x77e2;&#x91cf;&#x5de5;&#x7a0b;&#x6587;&#x4ef6;&#xff0c;&#x53ef;&#x542b;&#x591a;&#x4e2a;&#x753b;&#x677f;</tspan></text>
+</g>
+<text fill="#0B63B0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="493" y="376">&#x67e5;&#x770b; &#x203a;</tspan></text>
+<rect x="559" y="358" width="28" height="28" rx="6" fill="#B30B00"/>
+<text fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="10" font-weight="600" letter-spacing="0em"><tspan x="563" y="375.636">PDF</tspan></text>
+<g clip-path="url(#clip11_22_858)">
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" font-weight="600" letter-spacing="0em"><tspan x="595" y="369.227">PDF</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="595" y="385">&#x6392;&#x7248;&#x4e0e;&#x5370;&#x5237;&#x7684;&#x901a;&#x7528;&#x6210;&#x54c1;&#x683c;&#x5f0f;</tspan></text>
+</g>
+<text fill="#0B63B0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="799" y="376">&#x67e5;&#x770b; &#x203a;</tspan></text>
+</g>
+<g clip-path="url(#clip12_22_858)">
+<rect x="253" y="416" width="28" height="28" rx="6" fill="#3A3A3A"/>
+<text fill="#D8D8D8" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="10" font-weight="600" letter-spacing="0em"><tspan x="257" y="433.636">EPS</tspan></text>
+<g clip-path="url(#clip13_22_858)">
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" font-weight="600" letter-spacing="0em"><tspan x="289" y="427.227">EPS</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="289" y="443">&#x8001;&#x5f0f;&#x5370;&#x5237;&#x7528;&#x7684;&#x77e2;&#x91cf;&#x5c01;&#x88c5;&#x683c;&#x5f0f;</tspan></text>
+</g>
+<text fill="#0B63B0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="493" y="434">&#x67e5;&#x770b; &#x203a;</tspan></text>
+<rect x="559" y="416" width="28" height="28" rx="6" fill="#8A4200"/>
+<text fill="#FFCE7A" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="10" font-weight="600" letter-spacing="0em"><tspan x="562.5" y="433.636">SVG</tspan></text>
+<g clip-path="url(#clip14_22_858)">
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" font-weight="600" letter-spacing="0em"><tspan x="595" y="427.227">SVG</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="595" y="443">&#x7f51;&#x9875;&#x7528;&#x7684;&#x77e2;&#x91cf;&#x56fe;&#x5f62;&#xff0c;&#x6587;&#x672c;&#x53ef;&#x76f4;&#x63a5;&#x7f16;&#x8f91;</tspan></text>
+</g>
+<text fill="#0B63B0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="799" y="434">&#x67e5;&#x770b; &#x203a;</tspan></text>
+</g>
+<g clip-path="url(#clip15_22_858)">
+<rect x="253" y="474" width="28" height="28" rx="6" fill="#2A1B3D"/>
+<text fill="#C79BFF" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="10" font-weight="600" letter-spacing="0em"><tspan x="257" y="491.636">ASE</tspan></text>
+<g clip-path="url(#clip16_22_858)">
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" font-weight="600" letter-spacing="0em"><tspan x="289" y="485.227">ASE</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="289" y="501">&#x8272;&#x677f;&#x6587;&#x4ef6;&#xff0c;&#x5b58;&#x4e00;&#x7ec4;&#x989c;&#x8272;</tspan></text>
+</g>
+<text fill="#0B63B0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="493" y="492">&#x67e5;&#x770b; &#x203a;</tspan></text>
+<rect x="559" y="474" width="28" height="28" rx="6" fill="#10233D"/>
+<text fill="#6FB8FF" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="10" font-weight="600" letter-spacing="0em"><tspan x="564.5" y="491.636">SAI</tspan></text>
+<g clip-path="url(#clip17_22_858)">
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" font-weight="600" letter-spacing="0em"><tspan x="595" y="485.227">SAI</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="595" y="501">PaintTool SAI &#x7684;&#x5de5;&#x7a0b;&#x6587;&#x4ef6;</tspan></text>
+</g>
+<text fill="#0B63B0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="799" y="492">&#x67e5;&#x770b; &#x203a;</tspan></text>
+</g>
+<rect x="253" y="532" width="28" height="28" rx="6" fill="#00313D"/>
+<text fill="#4FD1E0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="10" font-weight="600" letter-spacing="0em"><tspan x="257" y="549.636">FBX</tspan></text>
+<g clip-path="url(#clip18_22_858)">
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="13" font-weight="600" letter-spacing="0em"><tspan x="289" y="543.227">FBX</tspan></text>
+<text fill="#5A5A62" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="289" y="559">3D &#x6a21;&#x578b;&#x4ea4;&#x6362;&#x683c;&#x5f0f;</tspan></text>
+</g>
+<text fill="#0B63B0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" letter-spacing="0em"><tspan x="493" y="550">&#x67e5;&#x770b; &#x203a;</tspan></text>
+</g>
+</g>
+</g>
+<rect width="900" height="64" transform="translate(1 577)" fill="white"/>
+<rect x="657.5" y="595.5" width="115" height="27" rx="3.5" stroke="#C8C8CE"/>
+<text fill="#1C1C1E" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="12" letter-spacing="0em"><tspan x="679" y="613.364">&#x6062;&#x590d;&#x672c;&#x9875;&#x9ed8;&#x8ba4;</tspan></text>
+<rect x="781" y="595" width="88" height="28" rx="4" fill="#0B63B0"/>
+<text fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="12" font-weight="600" letter-spacing="0em"><tspan x="813" y="613.364">&#x5173;&#x95ed;</tspan></text>
+</g>
+<rect x="0.5" y="0.5" width="899" height="639" rx="6.5" stroke="#C8C8CE"/>
+<defs>
+<clipPath id="clip0_22_858">
+<rect width="900" height="640" rx="7" fill="white"/>
+</clipPath>
+<clipPath id="clip1_22_858">
+<rect width="16" height="16" fill="white" transform="translate(15 11)"/>
+</clipPath>
+<clipPath id="clip2_22_858">
+<rect width="900" height="540" fill="white" transform="translate(1 37)"/>
+</clipPath>
+<clipPath id="clip3_22_858">
+<rect width="700" height="540" fill="white" transform="translate(201 37)"/>
+</clipPath>
+<clipPath id="clip4_22_858">
+<rect width="636" height="38" fill="white" transform="translate(233 69)"/>
+</clipPath>
+<clipPath id="clip5_22_858">
+<rect width="596" height="284" fill="white" transform="translate(253 288)"/>
+</clipPath>
+<clipPath id="clip6_22_858">
+<rect width="596" height="52" fill="white" transform="translate(253 288)"/>
+</clipPath>
+<clipPath id="clip7_22_858">
+<rect width="196" height="31" fill="white" transform="translate(289 298.5)"/>
+</clipPath>
+<clipPath id="clip8_22_858">
+<rect width="196" height="31" fill="white" transform="translate(595 298.5)"/>
+</clipPath>
+<clipPath id="clip9_22_858">
+<rect width="596" height="52" fill="white" transform="translate(253 346)"/>
+</clipPath>
+<clipPath id="clip10_22_858">
+<rect width="196" height="31" fill="white" transform="translate(289 356.5)"/>
+</clipPath>
+<clipPath id="clip11_22_858">
+<rect width="196" height="31" fill="white" transform="translate(595 356.5)"/>
+</clipPath>
+<clipPath id="clip12_22_858">
+<rect width="596" height="52" fill="white" transform="translate(253 404)"/>
+</clipPath>
+<clipPath id="clip13_22_858">
+<rect width="196" height="31" fill="white" transform="translate(289 414.5)"/>
+</clipPath>
+<clipPath id="clip14_22_858">
+<rect width="196" height="31" fill="white" transform="translate(595 414.5)"/>
+</clipPath>
+<clipPath id="clip15_22_858">
+<rect width="596" height="52" fill="white" transform="translate(253 462)"/>
+</clipPath>
+<clipPath id="clip16_22_858">
+<rect width="196" height="31" fill="white" transform="translate(289 472.5)"/>
+</clipPath>
+<clipPath id="clip17_22_858">
+<rect width="196" height="31" fill="white" transform="translate(595 472.5)"/>
+</clipPath>
+<clipPath id="clip18_22_858">
+<rect width="196" height="31" fill="white" transform="translate(289 530.5)"/>
+</clipPath>
+</defs>
+</svg>

@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>图片百科 · 233VIEW 图片百科</title><style>
+:root { color-scheme: dark light; }
+body { margin:0; padding:40px 24px 64px; background:#1E1E20; color:#E8E8EA;
+  font:14px/1.7 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif; }
+main { max-width:760px; margin:0 auto; }
+h1 { font-size:26px; margin:0 0 4px; font-weight:600; }
+.sub { color:#A0A0A8; font-size:13px; margin:0 0 28px; }
+a { color:#4FA8F0; text-decoration:none; }
+a:hover { text-decoration:underline; }
+.cards { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 28px; }
+.card { display:flex; gap:10px; align-items:flex-start; padding:12px; border-radius:6px; background:#26262A; }
+.card:hover { background:#303036; }
+.badge { width:28px; height:28px; border-radius:6px; display:grid; place-items:center;
+  font-size:10px; font-weight:600; box-shadow:inset 0 0 0 1px rgba(255,255,255,.22); flex:0 0 28px; }
+.badge span { transform:translateY(.5px); }
+.card b { display:block; font-size:13px; font-weight:600; }
+.card i { font-style:normal; color:#A0A0A8; font-size:12px; }
+section { background:#26262A; border-radius:6px; padding:20px; margin:0 0 14px; }
+section h2 { font-size:15px; margin:0 0 10px; }
+dt { color:#A0A0A8; font-size:12px; margin-top:12px; }
+dd { margin:2px 0 0; }
+code { font-family:"Cascadia Mono",Consolas,monospace; font-size:12px; background:#1A1A1C;
+  padding:1px 5px; border-radius:4px; }
+.note { color:#A0A0A8; font-size:12px; }
+.back { display:inline-block; margin-bottom:18px; font-size:12px; }
+</style></head><body><main><h1>图片百科</h1><p class="sub">离线速查：这些格式是干什么的、谁在产生、能不能直接打开、常见的坑。</p><div class="cards"><a class="card" href="psd.html"><span class="badge" style="background:#0B1B2B;color:#3FA9F5"><span>PS</span></span><span><b>Photoshop 分层工程文件</b><i>Adobe Photoshop 保存的主文件。</i></span></a><a class="card" href="psb.html"><span class="badge" style="background:#0B1B2B;color:#3FA9F5"><span>PSB</span></span><span><b>超大尺寸的 Photoshop 工程文件</b><i>Photoshop，处理大尺寸海报、印刷稿或 3D 贴图时自动产生。</i></span></a><a class="card" href="ai.html"><span class="badge" style="background:#2E1A00;color:#FF9A00"><span>AI</span></span><span><b>Illustrator 矢量工程文件</b><i>Adobe Illustrator。</i></span></a><a class="card" href="pdf.html"><span class="badge" style="background:#B30B00;color:#FFFFFF"><span>PDF</span></span><span><b>排版与印刷的通用成品格式</b><i>几乎所有排版软件都能导出（InDesign、Word、浏览器打印…）。</i></span></a><a class="card" href="eps.html"><span class="badge" style="background:#3A3A3A;color:#D8D8D8"><span>EPS</span></span><span><b>老式印刷用的矢量封装格式</b><i>Illustrator、CorelDRAW、老式排版系统。</i></span></a><a class="card" href="svg.html"><span class="badge" style="background:#8A4200;color:#FFCE7A"><span>SVG</span></span><span><b>网页用的矢量图形</b><i>Illustrator、Figma、Inkscape、各种代码工具。</i></span></a><a class="card" href="ase.html"><span class="badge" style="background:#2A1B3D;color:#C79BFF"><span>ASE</span></span><span><b>色板文件</b><i>Photoshop、Illustrator 的「色板」导出。</i></span></a><a class="card" href="sai.html"><span class="badge" style="background:#10233D;color:#6FB8FF"><span>SAI</span></span><span><b>PaintTool SAI 的工程文件</b><i>PaintTool SAI / SAI2。</i></span></a><a class="card" href="fbx.html"><span class="badge" style="background:#00313D;color:#4FD1E0"><span>FBX</span></span><span><b>3D 模型交换格式</b><i>Blender、Maya、3ds Max、Unity、Unreal。</i></span></a></div><section><h2>看图的通用常识</h2><dl><dt>为什么同一个文件，别的软件颜色不一样？</dt><dd>多数是色彩配置（ICC）不同。233VIEW 走 Photoshop 烘好的合并图像，PSD / AI 的颜色更接近 PS。</dd><dt>为什么有的文件只能看到缩略图？</dt><dd>文件里没有合并图像，只能退回内嵌的缩略图。侧栏会写明「无合并图像」。</dd><dt>为什么 .ai 第一次打开很慢？</dt><dd>它没有 PDF 兼容数据，需要调一次 Illustrator 转换并缓存，之后就快了。</dd></dl></section><p class="note">本百科随程序离线附带，不联网。内容目前只有简体中文。</p></main></body></html>

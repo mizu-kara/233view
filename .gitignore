@@ -1,0 +1,25 @@
+# ---- build outputs / regenerable (tools\build.ps1) ----
+build/
+out/
+dist/
+
+# ---- generated test fixtures ----
+tests/fixtures/syn/_out/
+
+# ---- logs & temp ----
+*.log
+*.tmp
+
+# ---- backups ----
+*.bak
+
+# ---- IDE / OS ----
+.vs/
+.vscode/
+.idea/
+CMakeUserPresets.json
+Thumbs.db
+desktop.ini
+# ---- Python ----
+__pycache__/
+*.pyc

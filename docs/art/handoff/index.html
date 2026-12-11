@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>233View 设计交接</title>
+  <style>
+    body { margin: 0 auto; padding: 2rem 1.25rem 4rem; max-width: 80rem; background: #18181b; color: #f1f1f3; font: 1rem/1.6 "Segoe UI", sans-serif; }
+    a { color: #8ccaff; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+    section { margin-top: 2rem; }
+    h1, h2 { line-height: 1.2; }
+    h2 { font-size: 1.25rem; }
+    img { display: block; max-width: 100%; height: auto; border: 1px solid #44444a; border-radius: .35rem; }
+  </style>
+</head>
+<body>
+  <h1>233View 设计交接</h1>
+  <p>点击预览可单独打开原尺寸 SVG。工程资源和当前实现状态见 <a href="README.md">交接说明</a>。</p>
+  <nav aria-label="画板索引">
+    <a href="#dark">深色主窗口</a>
+    <a href="#light">浅色主窗口</a>
+    <a href="#empty">首次启动</a>
+    <a href="#toolbar">按钮备注</a>
+    <a href="#files">文件图标</a>
+    <a href="#badges">缩略图角标</a>
+    <a href="assets/app/233view.ico">App ICO</a>
+  </nav>
+  <section id="dark"><h2>深色主窗口</h2><a href="figma/01-main-dark.svg"><img src="figma/01-main-dark.svg" alt="深色主窗口"></a></section>
+  <section id="light"><h2>浅色主窗口</h2><a href="figma/05-main-light.svg"><img src="figma/05-main-light.svg" alt="浅色主窗口"></a></section>
+  <section id="empty"><h2>首次启动</h2><a href="figma/07-empty.svg"><img src="figma/07-empty.svg" alt="首次启动空状态"></a></section>
+  <section id="toolbar"><h2>按钮备注</h2><a href="figma/toolbar-notes.svg"><img src="figma/toolbar-notes.svg" alt="14 个工具栏按钮及空状态打开按钮的说明"></a></section>
+  <section id="files"><h2>文件图标</h2><a href="figma/file-icons.svg"><img src="figma/file-icons.svg" alt="27 个文件格式图标总览"></a></section>
+  <section id="badges"><h2>缩略图角标</h2><a href="figma/thumbnail-badges.svg"><img src="figma/thumbnail-badges.svg" alt="本轮补齐的 19 个缩略图角标及三档尺寸"></a></section>
+</body>
+</html>

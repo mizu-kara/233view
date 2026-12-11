@@ -1,0 +1,20 @@
+// version.h.in — 版本 / 署名 / 构建号的唯一来源
+//
+// CMake 用 configure_file 生成 build/gen/v233/version.h。
+// 改版本 = 改 CMakeLists.txt 的 project(... VERSION ...)，不要改这里。
+#pragma once
+
+#define V233_VERSION_STRING "@PROJECT_VERSION@"
+#define V233_VERSION_MAJOR  @PROJECT_VERSION_MAJOR@
+#define V233_VERSION_MINOR  @PROJECT_VERSION_MINOR@
+#define V233_VERSION_PATCH  @PROJECT_VERSION_PATCH@
+
+// 构建号 = 配置时的时间戳（YYYYMMDD），便于排障时区分同版本的不同构建
+#define V233_BUILD_ID       "@V233_BUILD_ID@"
+
+// 作者按 OUTMAN_年份 写；跨年发版只改这一处（连同 V233_COPYRIGHT 的年份）
+#define V233_AUTHOR         "OUTMAN_2026"
+#define V233_AUTHOR_EMAIL   "mizukinokara@gmail.com"
+#define V233_COPYRIGHT      "\u00A9 2026 OUTMAN_2026"
+#define V233_PRODUCT_NAME   "233VIEW"
+#define V233_APP_NAME       "233View"

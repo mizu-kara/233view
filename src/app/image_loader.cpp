@@ -1,0 +1,189 @@
+// image_loader.cpp — 看图器的文件加载入口
+//
+// 与缩略图扩展共用同一套解码器插件：先问注册表"谁能处理"，
+// 没人认领才回落到 Qt 自带的图片格式（PNG/JPG/GIF/WebP…）。
+//
+// **这里没有格式知识**。加格式 = 往 decoders 目录丢一个 DLL。
+#include <windows.h>
+
+#include <mutex>
+#include <vector>
+
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QImageReader>
+#include <QString>
+
+#include "image_loader.h"
+#include "v233/decoder_registry.h"
+
+namespace {
+
+std::once_flag g_once;
+
+QString ExeDirectory() {
+    wchar_t path[MAX_PATH]{};
+    if (!GetModuleFileNameW(nullptr, path, MAX_PATH)) return QString();
+    return QFileInfo(QString::fromWCharArray(path)).absolutePath();
+}
+
+void EnsureDecoders() {
+    std::call_once(g_once, [] {
+        const QString dir = ExeDirectory();
+        v233::plugin::Initialize(dir.isEmpty() ? std::wstring()
+                                               : (dir + QStringLiteral("/decoders")).toStdWString());
+    });
+}
+
+// 嗅探只需要文件头部：插件拿到路径后会自己按需读，不必先把整个文件灌进内存
+bool PeekFile(const QString& path, size_t want, std::vector<uint8_t>& out) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    out.resize(want);
+    const qint64 got = f.read(reinterpret_cast<char*>(out.data()), static_cast<qint64>(want));
+    out.resize(got < 0 ? 0 : static_cast<size_t>(got));
+    return !out.empty();
+}
+
+// 插件返回 BGRA（预乘），正好是 QImage::Format_ARGB32_Premultiplied 的内存布局
+QImage ToQImage(const v233_image& img) {
+    if (!img.pixels || img.width == 0 || img.height == 0) return QImage();
+    QImage out(static_cast<int>(img.width), static_cast<int>(img.height),
+               QImage::Format_ARGB32_Premultiplied);
+    if (out.isNull()) return QImage();
+    const size_t rowBytes = static_cast<size_t>(img.width) * 4;
+    for (uint32_t y = 0; y < img.height; ++y) {
+        std::memcpy(out.scanLine(static_cast<int>(y)),
+                    img.pixels + static_cast<size_t>(y) * img.stride, rowBytes);
+    }
+    return out;
+}
+
+void FillMeta(const v233_result& r, ImageMeta& meta) {
+    meta.formatName = QString::fromLatin1(r.format);
+    meta.colorMode = QString::fromLatin1(r.color_mode);
+    meta.bitDepth = r.bit_depth;
+    meta.layerCount = r.layer_count;
+    meta.pageCount = r.page_count > 0 ? r.page_count : 1;
+    meta.pageIndex = r.page_index;
+    meta.isArtboardOverview = r.is_artboard_overview != 0;
+    if (r.note[0]) meta.note = QString::fromUtf8(r.note);
+}
+
+bool LoadViaPlugin(const QString& path, int pageIndex, QImage& image, ImageMeta& meta,
+                   QString& error, bool& handled, uint32_t targetLongest) {
+    handled = false;
+
+    std::vector<uint8_t> head;
+    if (!PeekFile(path, 64 * 1024, head)) return false;
+
+    EnsureDecoders();
+
+    const v233_decoder_v1* decoder = v233::plugin::PickFor(head.data(), head.size());
+    if (!decoder) return false;  // 没插件认领 → 交给 Qt
+    handled = true;
+
+    v233::plugin::InvokeContext ctx;
+    ctx.path = path.toStdWString();
+    ctx.appDir = ExeDirectory().toStdWString();
+    ctx.head = head.data();
+    ctx.headSize = head.size();
+    ctx.fileSize = static_cast<uint64_t>(QFileInfo(path).size());
+    // 打开 AI 默认给"全部画板总览"（page = -1）；
+    // 用户显式翻页时才用具体页号。PDF 等其它格式不受影响。
+    const bool isAi = QFileInfo(path).suffix().compare(QStringLiteral("ai"), Qt::CaseInsensitive) == 0;
+    ctx.page = (isAi && pageIndex == 0) ? -1 : pageIndex;
+    ctx.targetLongest = targetLongest;
+
+    v233_result result = v233::plugin::Invoke(decoder, ctx);
+
+    // 只看头部不够时，把完整数据再给一次
+    if (result.status == V233_ERR_NEED_MORE) {
+        v233::plugin::Release(result);
+        result = v233::plugin::Invoke(decoder, ctx);
+    }
+
+    if (result.status != V233_OK || !result.image.pixels) {
+        error = result.error[0] ? QString::fromUtf8(result.error)
+                                : QStringLiteral("无法解码该文件");
+        v233::plugin::Release(result);
+        return false;
+    }
+
+    image = ToQImage(result.image);
+    FillMeta(result, meta);
+    v233::plugin::Release(result);
+
+    if (image.isNull()) {
+        error = QStringLiteral("内存不足，无法生成图像");
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta& meta,
+                   QString& error, uint32_t targetLongest) {
+    QElapsedTimer timer;
+    timer.start();
+
+    image = QImage();
+    meta = ImageMeta{};
+    error.clear();
+
+    if (!QFileInfo::exists(path)) {
+        error = QStringLiteral("文件不存在");
+        return false;
+    }
+
+    bool handled = false;
+    const bool ok = LoadViaPlugin(path, pageIndex, image, meta, error, handled, targetLongest);
+    if (handled) {
+        meta.loadMs = timer.elapsed();
+        return ok;
+    }
+
+    // 插件没人认领：Qt 自带的位图格式
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize size = reader.size();
+    if (targetLongest > 0 && size.isValid() &&
+        qMax(size.width(), size.height()) > static_cast<int>(targetLongest)) {
+        // 胶片条等缩略用途：直接让 Qt 按目标尺寸解码，不要先解全图再缩
+        QSize scaled = size;
+        scaled.scale(static_cast<int>(targetLongest), static_cast<int>(targetLongest),
+                     Qt::KeepAspectRatio);
+        reader.setScaledSize(scaled);
+    } else if (size.isValid() && size.width() > 0 && size.height() > 0) {
+        const int kMaxDim = 16000;
+        if (size.width() > kMaxDim || size.height() > kMaxDim) {
+            QSize target = size;
+            target.scale(kMaxDim, kMaxDim, Qt::KeepAspectRatio);
+            reader.setScaledSize(target);
+            meta.note = QStringLiteral("超大幅图已按 %1×%2 解码")
+                            .arg(target.width())
+                            .arg(target.height());
+        }
+    }
+    if (!reader.canRead()) {
+        error = QStringLiteral("不支持的格式：%1").arg(reader.errorString());
+        return false;
+    }
+    image = reader.read();
+    if (image.isNull()) {
+        error = QStringLiteral("读取失败：%1").arg(reader.errorString());
+        return false;
+    }
+
+    meta.formatName = QString::fromLatin1(reader.format()).toUpper();
+    if (meta.formatName.isEmpty()) {
+        meta.formatName = QFileInfo(path).suffix().toUpper();
+    }
+    meta.pageCount = reader.imageCount() > 0 ? reader.imageCount() : 1;
+    meta.pageIndex = qBound(0, pageIndex, meta.pageCount - 1);
+    meta.loadMs = timer.elapsed();
+    return true;
+}

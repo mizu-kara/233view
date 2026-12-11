@@ -1,0 +1,3 @@
+LIBRARY v233_decoder
+EXPORTS
+    v233_decoder_entry

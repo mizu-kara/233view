@@ -1,0 +1,1753 @@
+// main.cpp — 233View 主窗口
+//
+// 布局严格按设计稿（docs/art/handoff/figma/01-main-dark.svg）：
+//   工具栏 44 | 画布 + 侧栏 280 | 胶片条 104 | 状态栏 24
+// 颜色与尺寸全部来自 ui/tokens.h，本文件不出现任何硬编码色值。
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <windowsx.h>
+#include <dwmapi.h>
+#include <tlhelp32.h>
+
+#include <QAbstractButton>
+#include <QAction>
+#include <QCache>
+#include <QApplication>
+#include <QClipboard>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QElapsedTimer>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QGraphicsOpacityEffect>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMainWindow>
+#include <QStyleHints>
+#include <QVector>
+#include <QMenu>
+#include <QMovie>
+#include <QMimeData>
+#include <QPainter>
+#include <QPropertyAnimation>
+#include <QProcess>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QStackedWidget>
+#include <QStatusBar>
+#include <QStyle>
+#include <QTimer>
+#include <QToolBar>
+#include <QToolButton>
+#include <QUrl>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <functional>
+
+#include "canvas_widget.h"
+#include "i18n.h"
+#include "image_loader.h"
+#include "log.h"
+#include "settings_data.h"
+#include "settings_window.h"
+#include "ui/icons.h"
+#include "ui/theme.h"
+#include "ui/tokens.h"
+#include "v233/ai_convert.h"
+#include "v233/version.h"
+
+namespace dim = v233::ui::dim;
+
+namespace {
+
+bool IsIllustratorRunning() {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W pe{};
+    pe.dwSize = sizeof(pe);
+    bool found = false;
+    if (Process32FirstW(snap, &pe)) {
+        do {
+            if (_wcsicmp(pe.szExeFile, L"Illustrator.exe") == 0) {
+                found = true;
+                break;
+            }
+        } while (Process32NextW(snap, &pe));
+    }
+    CloseHandle(snap);
+    return found;
+}
+
+QStringList ImageFilters() {
+    return {QStringLiteral("*.png"),  QStringLiteral("*.jpg"),  QStringLiteral("*.jpeg"),
+            QStringLiteral("*.bmp"),  QStringLiteral("*.gif"),  QStringLiteral("*.webp"),
+            QStringLiteral("*.tif"),  QStringLiteral("*.tiff"), QStringLiteral("*.psd"),
+            QStringLiteral("*.psb"),  QStringLiteral("*.svg"),  QStringLiteral("*.ai"),
+            QStringLiteral("*.pdf"),  QStringLiteral("*.eps"),  QStringLiteral("*.ico"),
+            QStringLiteral("*.heic"), QStringLiteral("*.avif"), QStringLiteral("*.jxl"),
+            QStringLiteral("*.tga"),  QStringLiteral("*.dds")};
+}
+
+// 侧栏与胶片条用的格式键（小写、无点），与 resources/icons/files/*.svg 对应
+QString FormatKey(const QString& path) {
+    const QString s = QFileInfo(path).suffix().toLower();
+    if (s == QLatin1String("jpeg")) return QStringLiteral("jpg");
+    if (s == QLatin1String("tif")) return QStringLiteral("tiff");
+    if (s == QLatin1String("heif")) return QStringLiteral("heic");
+    return s;
+}
+
+bool HasFormatIcon(const QString& key) {
+    static const QStringList kKnown = {
+        QStringLiteral("psd"),  QStringLiteral("psb"),  QStringLiteral("ai"),
+        QStringLiteral("pdf"),  QStringLiteral("eps"),  QStringLiteral("svg"),
+        QStringLiteral("png"),  QStringLiteral("jpg"),  QStringLiteral("gif"),
+        QStringLiteral("bmp"),  QStringLiteral("webp"), QStringLiteral("tiff"),
+        QStringLiteral("ico"),  QStringLiteral("heic"), QStringLiteral("avif"),
+        QStringLiteral("raw"),  QStringLiteral("cr2"),  QStringLiteral("nef"),
+        QStringLiteral("arw"),  QStringLiteral("dng"),  QStringLiteral("dds"),
+        QStringLiteral("jxl"),  QStringLiteral("jxr"),  QStringLiteral("tga"),
+        QStringLiteral("ase"),  QStringLiteral("sai"),  QStringLiteral("fbx")};
+    return kKnown.contains(key);
+}
+
+uint32_t TextPrimary() { return v233::ui::Current().text_primary; }
+uint32_t TextSecondary() { return v233::ui::Current().text_secondary; }
+
+}  // namespace
+
+// 胶片条单项：圆角格式图标 + 文件名
+class StripItem : public QWidget {
+public:
+    explicit StripItem(const QString& path, QWidget* parent)
+        : QWidget(parent), path_(path) {
+        setObjectName(QStringLiteral("StripItem"));
+        // QWidget 子类默认不绘制 QSS 背景，必须显式打开这个属性，
+        // 否则 #StripItemCurrent 的底色和边框完全不生效。
+        setAttribute(Qt::WA_StyledBackground, true);
+        setFixedSize(88, 92);
+        setCursor(Qt::PointingHandCursor);
+        setToolTip(QFileInfo(path).fileName());
+
+        auto* lay = new QVBoxLayout(this);
+        lay->setContentsMargins(0, 6, 0, 4);
+        lay->setSpacing(4);
+
+        icon_ = new QLabel(this);
+        icon_->setAlignment(Qt::AlignCenter);
+        icon_->setFixedHeight(56);
+
+        // 先放格式图标占位：立即可见，真缩略图稍后异步替换
+        {
+            const QString key = FormatKey(path);
+            if (HasFormatIcon(key)) {
+                icon_->setPixmap(v233::ui::FormatPixmap(key, 40));
+            } else {
+                icon_->setText(QFileInfo(path).suffix().toUpper().left(4));
+            }
+        }
+        lay->addWidget(icon_);
+
+        name_ = new QLabel(this);
+        name_->setObjectName(QStringLiteral("StripName"));
+        name_->setAlignment(Qt::AlignCenter);
+        name_->setFixedWidth(84);
+        const QString fn = QFileInfo(path).completeBaseName();
+        name_->setText(fontMetrics().elidedText(fn, Qt::ElideMiddle, 80));
+        lay->addWidget(name_);
+    }
+
+    QString path() const { return path_; }
+
+    // 解码完成后填入真缩略图；空图保持占位不动
+    void setThumb(const QPixmap& pm) {
+        if (pm.isNull()) return;
+        icon_->setPixmap(pm.scaled(56, 56, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    }
+
+    void setCurrent(bool on) {
+        // 直接给控件设样式，不走 QSS 的 objectName 选择器：
+        // 动态换 objectName + unpolish/polish 在已显示的控件上不可靠，
+        // 实测底色和边框都不重绘。
+        // 注意必须用 #id 选择器限定到自身，否则样式会级联到子标签上，
+        // 文件名和图标各套一个框，很难看。
+        setObjectName(on ? QStringLiteral("StripItemCurrent") : QStringLiteral("StripItem"));
+        if (!on) {
+            setStyleSheet(QString());
+            return;
+        }
+        const v233::ui::Theme& t = v233::ui::Current();
+        setStyleSheet(QStringLiteral("#StripItemCurrent{background:%1;border:2px solid %2;"
+                                     "border-radius:%3px;}")
+                          .arg(v233::ui::C(t.bg_active).name())
+                          .arg(v233::ui::C(t.accent_base).name())
+                          .arg(dim::radius_control));
+    }
+
+protected:
+    // 鼠标事件一律忽略，让它冒泡到画廊的 viewport 统一处理：
+    // 那边要区分「点击选中」和「按住拖拽平移」，子控件自己吃掉就没法判定了。
+    void mousePressEvent(QMouseEvent* e) override { e->ignore(); }
+    void mouseReleaseEvent(QMouseEvent* e) override { e->ignore(); }
+    void mouseDoubleClickEvent(QMouseEvent* e) override { e->ignore(); }
+
+public:
+    // 由画廊在判定为「点击」时调用
+    void activate() { emitClicked(); }
+
+private:
+    void emitClicked();
+
+public:
+    std::function<void(const QString&)> onClicked;
+
+private:
+    QString path_;
+    QLabel* icon_ = nullptr;
+    QLabel* name_ = nullptr;
+};
+
+void StripItem::emitClicked() {
+    if (onClicked) onClicked(path_);
+}
+
+// ---------------------------------------------------------------- window
+
+
+// 缩放的半透明提示：自己画圆角底 + 百分比。
+// 试过 QLabel + QSS，#ZoomHud 的背景在这条路径上不稳定（QLabel 走 QSS 背景、
+// 又叠了 QGraphicsOpacityEffect），干脆自绘，行为确定。
+class ZoomHud : public QWidget {
+public:
+    explicit ZoomHud(QWidget* parent) : QWidget(parent) {
+        // 必须穿透鼠标，否则挡住画布的拖拽和滚轮
+        setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        setAttribute(Qt::WA_NoSystemBackground, true);
+        QFont f = font();
+        f.setPixelSize(18);
+        f.setWeight(QFont::DemiBold);
+        setFont(f);
+    }
+
+    void setPercent(int pct) {
+        pct_ = pct;
+        const QString text = QStringLiteral("%1%").arg(pct_);
+        const QFontMetrics fm(font());
+        const int w = fm.horizontalAdvance(text) + dim::space_2xl;
+        const int h = fm.height() + dim::space_md;
+        setFixedSize(w, h);
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        const v233::ui::Theme& t = v233::ui::Current();
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+
+        QColor bg = v233::ui::C(t.bg_raised);
+        bg.setAlpha(220);  // 半透明
+        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        p.setBrush(bg);
+        p.setPen(QPen(v233::ui::C(t.border_strong), 1));
+        p.drawRoundedRect(r, dim::radius_panel, dim::radius_panel);
+
+        p.setPen(v233::ui::C(t.text_primary));
+        p.setFont(font());
+        p.drawText(rect(), Qt::AlignCenter, QStringLiteral("%1%").arg(pct_));
+    }
+
+private:
+    int pct_ = 100;
+};
+
+class MainWindow : public QMainWindow {
+public:
+    MainWindow() {
+        // 去标题栏的做法：保留窗口框架（DWM 的阴影/圆角/吸附都靠它），
+        // 只在 WM_NCCALCSIZE 里把非客户区让出来，见 nativeEvent。
+        // 不用 Qt::FramelessWindowHint——那会变成 WS_POPUP，DWM 就不给阴影了。
+        setWindowFlags(Qt::Window | Qt::WindowMinMaxButtonsHint | Qt::WindowSystemMenuHint);
+        // 窗口/任务栏图标：用打包进去的黑底黄星
+        setWindowIcon(QIcon(v233::ui::AppPixmap(64)));
+        buildUi();
+        applyTheme();
+        setEmptyMode(true);
+        resize(dim::size_window_default_width, dim::size_window_default_height);
+        setMinimumSize(dim::size_window_min_width, dim::size_window_min_height);
+        canvas_->setFocus();
+
+        // 诊断钩子：V233_DUMP_TOOLBAR=1 把工具栏各按钮的矩形写进剪贴板，
+        // 方便排查"点击命中哪个控件"（剪贴板不涉及写盘）
+        if (qEnvironmentVariableIsSet("V233_DUMP_TOOLBAR")) {
+            QTimer::singleShot(1200, this, [this] {
+                QString dump;
+                if (auto* bar = qobject_cast<QToolBar*>(toolbar_)) {
+                    for (QAction* act : bar->actions()) {
+                        QWidget* w = bar->widgetForAction(act);
+                        if (!w) { dump += QStringLiteral("NULL  %1\n").arg(act->text()); continue; }
+                        const QRect g(w->mapTo(this, QPoint(0, 0)), w->size());
+                        dump += QStringLiteral("%1 btn=%2 vis=%3 rect=%4,%5 %6x%7  text=%8\n")
+                                    .arg(w->metaObject()->className())
+                                    .arg(qobject_cast<QAbstractButton*>(w) ? 1 : 0)
+                                    .arg(w->isVisible() ? 1 : 0)
+                                    .arg(g.x()).arg(g.y()).arg(g.width()).arg(g.height())
+                                    .arg(act->text());
+                    }
+                }
+                QGuiApplication::clipboard()->setText(dump);
+            });
+        }
+
+        // 验证用：V233_HUD_DEMO=137 会在启动后直接弹出缩放提示。
+        // 交互截不到（滚轮注入不稳定），这个钩子让外观可复现。
+        if (qEnvironmentVariableIsSet("V233_HUD_DEMO")) {
+            const int pct = qEnvironmentVariableIntValue("V233_HUD_DEMO");
+            QTimer::singleShot(600, this, [this, pct] { showZoomHud(pct / 100.0); });
+        }
+    }
+
+    // 验收钩子（V233_OPEN_SETTINGS=1）：启动后直接拉起设置窗口，便于截图走查
+    void openSettingsForTest() { showSettings(); }
+
+    void showEvent(QShowEvent* e) override {
+        QMainWindow::showEvent(e);
+        if (!dwmApplied_) {
+            dwmApplied_ = true;
+            enableDwmFrame();
+        }
+    }
+
+    // Win11 圆角（Win10 上调用会失败，忽略即可）
+    void enableDwmFrame() {
+        HWND hwnd = reinterpret_cast<HWND>(winId());
+        const DWORD build = [] {
+            DWORD v = 0;
+            using Fn = LONG(WINAPI*)(RTL_OSVERSIONINFOW*);
+            if (HMODULE nt = GetModuleHandleW(L"ntdll.dll")) {
+                if (auto fn = reinterpret_cast<Fn>(
+                        reinterpret_cast<void*>(GetProcAddress(nt, "RtlGetVersion")))) {
+                    RTL_OSVERSIONINFOW vi{};
+                    vi.dwOSVersionInfoSize = sizeof(vi);
+                    if (fn(&vi) == 0) v = vi.dwBuildNumber;
+                }
+            }
+            return v;
+        }();
+
+        if (build >= 22000) {
+#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
+#define DWMWA_WINDOW_CORNER_PREFERENCE 33
+#endif
+#ifndef DWMWCP_ROUND
+#define DWMWCP_ROUND 2
+#endif
+            const int pref = DWMWCP_ROUND;
+            DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &pref, sizeof(pref));
+        }
+
+        // 深色标题栏：让系统绘制的边框/阴影跟随主题
+        BOOL dark = (v233::ui::CurrentMode() == v233::ui::Mode::Dark) ? TRUE : FALSE;
+        DwmSetWindowAttribute(hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));
+        DwmSetWindowAttribute(hwnd, 19 /*旧值，兼容 1809*/, &dark, sizeof(dark));
+    }
+
+    void loadPath(const QString& path, int pageIndex = 0) {
+        if (path.isEmpty()) return;
+        stopAnimation();
+        v233::log::Info(QStringLiteral("load"),
+                         QStringLiteral("开始 %1  page=%2").arg(path).arg(pageIndex));
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        QImage img;
+        ImageMeta meta;
+        QString error;
+        const bool ok = LoadImageFile(path, pageIndex, img, meta, error);
+        QApplication::restoreOverrideCursor();
+
+        if (!ok) {
+            v233::log::Error(QStringLiteral("load"),
+                             QStringLiteral("失败 %1：%2").arg(path, error));
+            showLoadError(path, error);
+            return;
+        }
+
+        current_ = QFileInfo(path).absoluteFilePath();
+        pageCount_ = meta.pageCount;
+        pageIndex_ = meta.pageIndex;
+        meta_ = meta;
+        // GIF 走 QMovie 播放；其余格式还是走静态图
+        const bool animated = startAnimation(path);
+        if (!animated) {
+            canvas_->setImage(img);
+        }
+        setEmptyMode(false);
+        // 画布刚从 QStackedWidget 切出来时尺寸还没生效，直接 fit 会算出 2%。
+        // 等这一轮布局走完再适应窗口。
+        if (!animated) {
+            QTimer::singleShot(0, canvas_, &CanvasWidget::fitToWindow);
+        }
+
+        QStringList bits;
+        bits << meta.formatName;
+        if (!meta.colorMode.isEmpty()) {
+            bits << QStringLiteral("%1 / %2 bit").arg(meta.colorMode).arg(meta.bitDepth);
+        } else if (meta.bitDepth > 0) {
+            bits << QStringLiteral("%1 bit").arg(meta.bitDepth);
+        }
+        if (meta.pageCount > 1) {
+            if (meta.isArtboardOverview) {
+                bits << tr("全部 %1 板").arg(meta.pageCount);
+            } else {
+                bits << tr("%1/%2 页").arg(meta.pageIndex + 1).arg(meta.pageCount);
+            }
+        }
+        if (meta.layerCount > 0) bits << tr("%1 层").arg(meta.layerCount);
+        if (meta.hasAlpha) bits << tr("含透明");
+        bits << QStringLiteral("%1 ms").arg(meta.loadMs);
+        infoLabel_->setObjectName(QStringLiteral("StatusInfo"));
+        infoLabel_->setText(bits.join(QStringLiteral(" · ")));
+
+        currentNote_ = meta.note;
+        boundsHint_.clear();
+        updateFileLabel();
+        refreshSidebar();
+        refreshFilmstrip();
+        // 标题栏只留应用名，文件名放工具栏——两处都写就成了重复信息
+        setWindowTitle(tr("233View"));
+        titleLabel_->setFullText(QFileInfo(path).fileName());
+        v233::log::Info(QStringLiteral("load"),
+                         QStringLiteral("成功 %1x%2 格式=%3 模式=%4/%5位 层=%6 页=%7/%8 %9ms%10")
+                             .arg(img.width())
+                             .arg(img.height())
+                             .arg(meta.formatName)
+                             .arg(meta.colorMode.isEmpty() ? QStringLiteral("?") : meta.colorMode)
+                             .arg(meta.bitDepth)
+                             .arg(meta.layerCount)
+                             .arg(meta.pageIndex)
+                             .arg(meta.pageCount)
+                             .arg(meta.loadMs)
+                             .arg(meta.note.isEmpty() ? QString() : QStringLiteral("  [%1]").arg(meta.note)));
+
+        if (meta.formatName == QStringLiteral("AI")) startBoundsProbe(current_);
+    }
+
+    void startBoundsProbe(const QString& path) {
+        const QString probePath = path;
+
+        double overflow = 0.0, longest = 0.0;
+        if (v233::AiReadCachedOverflow(probePath.toStdWString(), overflow, longest)) {
+            applyOverflow(overflow, longest);
+            return;
+        }
+        if (!IsIllustratorRunning()) return;
+
+        const QString helper =
+            QCoreApplication::applicationDirPath() + QStringLiteral("/233Render.exe");
+        if (!QFileInfo::exists(helper)) return;
+
+        const QString outFile =
+            QString::fromStdWString(v233::AiBoundsCachePathFor(probePath.toStdWString()));
+        if (outFile.isEmpty()) return;
+
+        if (boundsProc_) {
+            boundsProc_->kill();
+            boundsProc_->deleteLater();
+            boundsProc_ = nullptr;
+        }
+
+        auto* proc = new QProcess(this);
+        boundsProc_ = proc;
+        connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+                [this, probePath, proc](int code, QProcess::ExitStatus) {
+                    if (code == 0) {
+                        double ov = 0.0, lng = 0.0;
+                        if (v233::AiReadCachedOverflow(probePath.toStdWString(), ov, lng)) {
+                            applyOverflow(ov, lng);
+                        }
+                    }
+                    if (boundsProc_ == proc) boundsProc_ = nullptr;
+                    proc->deleteLater();
+                });
+        proc->start(helper, {QStringLiteral("--ai-bounds"), QStringLiteral("--in"), probePath,
+                             QStringLiteral("--out"), outFile});
+    }
+
+    void applyOverflow(double overflowPt, double artboardLongestPt) {
+        if (overflowPt <= 0.5) {
+            boundsHint_.clear();
+        } else {
+            const double ratio = (artboardLongestPt > 1.0) ? overflowPt / artboardLongestPt : 0.0;
+            if (ratio >= 0.05) {
+                boundsHint_ = tr("画板外还有内容（超出约 %1 个画板）")
+                                  .arg(ratio, 0, 'f', ratio < 1.0 ? 1 : 0);
+            } else {
+                boundsHint_ =
+                    tr("画板外还有内容（约 %1 pt）").arg(static_cast<int>(overflowPt + 0.5));
+            }
+        }
+        updateFileLabel();
+        refreshSidebar();
+    }
+
+    void updateFileLabel() {
+        // 文件名已经放在工具栏，状态栏左侧只留提示/错误，避免两处重复
+        if (current_.isEmpty()) {
+            fileLabel_->clear();
+            return;
+        }
+        fileLabel_->setText(boundsHint_.isEmpty() ? QString()
+                                                  : QStringLiteral("⚠ %1").arg(boundsHint_));
+    }
+
+    void stepPage(int delta) {
+        if (current_.isEmpty() || pageCount_ <= 1) return;
+        int next;
+        if (pageIndex_ < 0) {
+            next = (delta > 0) ? 0 : pageCount_ - 1;
+        } else {
+            next = pageIndex_ + delta;
+            if (next >= pageCount_) {
+                next = -1;
+            } else if (next < 0) {
+                next = pageCount_ - 1;
+            }
+        }
+        loadPath(current_, next);
+    }
+
+    void showAllArtboards() {
+        if (current_.isEmpty() || pageCount_ <= 1) return;
+        loadPath(current_, -1);
+    }
+
+    void step(int delta) {
+        if (current_.isEmpty()) return;
+        const QDir dir = QFileInfo(current_).absoluteDir();
+        const QStringList files = dir.entryList(ImageFilters(), QDir::Files, QDir::Name);
+        int idx = files.indexOf(QFileInfo(current_).fileName());
+        if (idx < 0) return;
+        idx = (idx + delta) % files.size();
+        if (idx < 0) idx += files.size();
+        loadPath(dir.absoluteFilePath(files.at(idx)));
+    }
+
+    void toggleSidebar() {
+        v233::log::Info(QStringLiteral("ui"),
+                         QStringLiteral("侧栏 %1").arg(sidebarVisible_ ? QStringLiteral("隐藏") : QStringLiteral("显示")));
+        sidebarVisible_ = !sidebarVisible_;
+        sidebar_->setVisible(sidebarVisible_ && !current_.isEmpty());
+    }
+
+    void applyTheme() {
+        const v233::ui::Theme& t = v233::ui::Current();
+        // 工具栏图标按当前前景色重新着色（设计稿要求浅色/深色各一套）
+        const uint32_t iconColor = t.text_secondary;
+        auto setIcon = [&](QAction* a, const char* name) {
+            a->setIcon(v233::ui::ToolbarIcon(QString::fromLatin1(name),
+                                             dim::size_toolbar_icon, iconColor));
+        };
+        setIcon(openAct_, "open");
+        setIcon(fitAct_, "fit");
+        setIcon(actualAct_, "actual");
+        setIcon(zoomOutAct_, "zoom-out");
+        setIcon(zoomInAct_, "zoom-in");
+        setIcon(rotateAct_, "rotate");
+        setIcon(fullAct_, "fullscreen");
+        setIcon(prevAct_, "prev");
+        setIcon(nextAct_, "next");
+        setIcon(pageUpAct_, "page-up");
+        setIcon(pageDownAct_, "page-down");
+        setIcon(artboardsAct_, "artboards");
+        setIcon(sidebarAct_, "sidebar");
+        setIcon(settingsAct_, "settings");
+        minBtn_->setIcon(captionIcon(QStringLiteral("minimize")));
+        closeBtn_->setIcon(captionIcon(QStringLiteral("close")));
+        updateMaximizeGlyph();
+
+        appPixmapLabel_->setPixmap(v233::ui::AppPixmap(24));
+        v233::ui::Apply(*qApp);
+        refreshSidebar();
+        refreshFilmstrip();
+    }
+
+protected:
+    void dragEnterEvent(QDragEnterEvent* e) override {
+        if (e->mimeData()->hasUrls()) e->acceptProposedAction();
+    }
+    void dropEvent(QDropEvent* e) override {
+        const auto urls = e->mimeData()->urls();
+        if (!urls.isEmpty()) {
+            v233::log::Info(QStringLiteral("drop"),
+                             QStringLiteral("拖入 %1").arg(urls.first().toLocalFile()));
+            loadPath(urls.first().toLocalFile());
+            e->acceptProposedAction();
+        }
+    }
+
+private:
+    // ------------------------------------------------------------ 构建
+    void buildUi() {
+        auto* central = new QWidget(this);
+        auto* root = new QVBoxLayout(central);
+        root->setContentsMargins(0, 0, 0, 0);
+        root->setSpacing(0);
+
+        // 内容区：画布（或空状态） + 侧栏
+        // 注意：画布必须在 buildToolbar() **之前**建好 ——
+        // 适应窗口 / 1:1 / 放大 / 缩小 这几个 action 直接 connect 到 canvas_，
+        // 早建的话 canvas_ 还是 nullptr，connect 会静默失败（按钮点了没反应）。
+        auto* contentRow = new QHBoxLayout();
+        contentRow->setContentsMargins(0, 0, 0, 0);
+        contentRow->setSpacing(0);
+
+        content_ = new QStackedWidget(central);
+        content_->setObjectName(QStringLiteral("CanvasHost"));
+        content_->addWidget(buildEmptyPage());
+        canvas_ = new CanvasWidget(content_);
+        content_->addWidget(canvas_);
+        contentRow->addWidget(content_, 1);
+
+        buildToolbar();
+
+        // 缩放提示：叠在画布上，只在滚轮缩放时出现
+        zoomHud_ = new ZoomHud(canvas_);
+        zoomHud_->hide();
+        zoomHudFx_ = new QGraphicsOpacityEffect(zoomHud_);
+        zoomHudFx_->setOpacity(0.0);
+        zoomHud_->setGraphicsEffect(zoomHudFx_);
+
+        zoomHudFade_ = new QPropertyAnimation(zoomHudFx_, "opacity", this);
+        zoomHudHide_ = new QTimer(this);
+        zoomHudHide_->setSingleShot(true);
+        // 默认 1.1s；V233_HUD_MS 可覆盖（验证截图用，停留太短就抓不到）
+        const int hudMs = qEnvironmentVariableIntValue("V233_HUD_MS");
+        zoomHudHide_->setInterval(hudMs > 0 ? hudMs : 1100);
+        connect(zoomHudHide_, &QTimer::timeout, this, [this] { fadeZoomHud(); });
+        connect(canvas_, &CanvasWidget::wheelZoomed, this, [this](double s) { showZoomHud(s); });
+
+        sidebar_ = buildSidebar(central);
+        contentRow->addWidget(sidebar_);
+
+        root->addLayout(contentRow, 1);
+
+        filmstrip_ = buildFilmstrip(central);
+        root->addWidget(filmstrip_);
+
+        thumbPump_ = new QTimer(this);
+        thumbPump_->setSingleShot(false);
+        thumbPump_->setInterval(0);
+        connect(thumbPump_, &QTimer::timeout, this, [this] { pumpOneThumb(); });
+
+        setCentralWidget(central);
+
+        buildStatusBar();
+    }
+
+    QWidget* buildEmptyPage() {
+        auto* page = new QWidget(this);
+        auto* lay = new QVBoxLayout(page);
+        lay->setContentsMargins(0, 0, 0, 0);
+        lay->addStretch(1);
+
+        auto* title = new QLabel(v233::i18n::T("E-1"), page);
+        emptyTitle_ = title;
+        title->setAlignment(Qt::AlignCenter);
+        title->setStyleSheet(QStringLiteral("font-size:20px;font-weight:600;color:%1;")
+                                 .arg(v233::ui::C(v233::ui::Current().text_primary).name()));
+        lay->addWidget(title);
+
+        auto* sub = new QLabel(v233::i18n::T("E-2"), page);
+        emptySub_ = sub;
+        sub->setAlignment(Qt::AlignCenter);
+        sub->setStyleSheet(QStringLiteral("color:%1;")
+                               .arg(v233::ui::C(v233::ui::Current().text_secondary).name()));
+        lay->addSpacing(6);
+        lay->addWidget(sub);
+
+        auto* btn = new QToolButton(page);
+        btn->setCursor(Qt::PointingHandCursor);
+        btn->setFixedSize(34, 30);
+        btn->setStyleSheet(QStringLiteral("QToolButton{background:%1;border-radius:4px;}"
+                                          "QToolButton:hover{background:%2;}")
+                               .arg(v233::ui::C(v233::ui::Current().bg_hover).name(),
+                                    v233::ui::C(v233::ui::Current().bg_active).name()));
+        btn->setIcon(QIcon(v233::ui::ToolbarPixmap(QStringLiteral("open"), 18,
+                                                  v233::ui::Current().text_secondary)));
+        btn->setIconSize(QSize(18, 18));
+        connect(btn, &QToolButton::clicked, this, [this] { openFileDialog(); });
+
+        auto* row = new QHBoxLayout();
+        row->addStretch(1);
+        row->addWidget(btn);
+        row->addStretch(1);
+        lay->addSpacing(10);
+        lay->addLayout(row);
+
+        lay->addStretch(1);
+        return page;
+    }
+
+    void buildToolbar() {
+        auto* bar = addToolBar(tr("工具栏"));
+        toolbar_ = bar;
+        bar->setObjectName(QStringLiteral("MainToolbar"));
+        bar->setMovable(false);
+        bar->setFloatable(false);
+        bar->setIconSize(QSize(dim::size_toolbar_icon, dim::size_toolbar_icon));
+
+        // 品牌区：App 图标 + 名称
+        auto* brand = new QWidget(bar);
+        auto* brandLay = new QHBoxLayout(brand);
+        brandLay->setContentsMargins(4, 0, 12, 0);
+        brandLay->setSpacing(6);
+        appPixmapLabel_ = new QLabel(brand);
+        appPixmapLabel_->setFixedSize(24, 24);
+        appPixmapLabel_->setScaledContents(true);
+        titleLabel_ = new FileNameLabel(brand);
+        titleLabel_->setFullText(QStringLiteral("233View"));
+        brandLay->addWidget(appPixmapLabel_);
+        brandLay->addWidget(titleLabel_);
+        bar->addWidget(brand);
+
+        openAct_ = bar->addAction(tr("打开"));
+        openAct_->setShortcut(QKeySequence::Open);
+        openAct_->setToolTip(tr("打开 (Ctrl+O)"));
+        connect(openAct_, &QAction::triggered, this, [this] { openFileDialog(); });
+
+        bar->addSeparator();
+
+        fitAct_ = bar->addAction(tr("适应窗口"));
+        fitAct_->setShortcut(Qt::Key_F);
+        fitAct_->setToolTip(tr("适应窗口 (F)"));
+        connect(fitAct_, &QAction::triggered, canvas_, &CanvasWidget::fitToWindow);
+
+        actualAct_ = bar->addAction(tr("1:1"));
+        actualAct_->setShortcut(Qt::Key_1);
+        actualAct_->setToolTip(tr("实际大小 (1)"));
+        connect(actualAct_, &QAction::triggered, canvas_, &CanvasWidget::zoomToActual);
+
+        zoomOutAct_ = bar->addAction(tr("缩小"));
+        zoomOutAct_->setShortcut(Qt::Key_Minus);
+        zoomOutAct_->setToolTip(tr("缩小 (−)"));
+        connect(zoomOutAct_, &QAction::triggered, canvas_, &CanvasWidget::zoomOut);
+
+        zoomInAct_ = bar->addAction(tr("放大"));
+        zoomInAct_->setShortcut(Qt::Key_Plus);
+        zoomInAct_->setToolTip(tr("放大 (+)"));
+        connect(zoomInAct_, &QAction::triggered, canvas_, &CanvasWidget::zoomIn);
+
+        rotateAct_ = bar->addAction(tr("旋转"));
+        rotateAct_->setShortcut(Qt::Key_R);
+        rotateAct_->setToolTip(tr("旋转 90° (R)"));
+        connect(rotateAct_, &QAction::triggered, this, [this] { canvas_->rotateBy(90); });
+
+        fullAct_ = bar->addAction(tr("全屏"));
+        fullAct_->setShortcut(Qt::Key_F11);
+        fullAct_->setToolTip(tr("全屏 (F11)"));
+        connect(fullAct_, &QAction::triggered, this, [this] {
+            isFullScreen() ? showNormal() : showFullScreen();
+        });
+
+        bar->addSeparator();
+
+        prevAct_ = bar->addAction(tr("上一张"));
+        prevAct_->setShortcut(Qt::Key_Left);
+        prevAct_->setToolTip(tr("上一张 (←)"));
+        connect(prevAct_, &QAction::triggered, this, [this] { step(-1); });
+
+        nextAct_ = bar->addAction(tr("下一张"));
+        nextAct_->setShortcut(Qt::Key_Right);
+        nextAct_->setToolTip(tr("下一张 (→)"));
+        connect(nextAct_, &QAction::triggered, this, [this] { step(1); });
+
+        bar->addSeparator();
+
+        pageUpAct_ = bar->addAction(tr("上一页"));
+        pageUpAct_->setShortcut(QKeySequence(Qt::Key_PageUp));
+        pageUpAct_->setToolTip(tr("上一页 (PgUp)"));
+        connect(pageUpAct_, &QAction::triggered, this, [this] { stepPage(-1); });
+
+        pageDownAct_ = bar->addAction(tr("下一页"));
+        pageDownAct_->setShortcut(QKeySequence(Qt::Key_PageDown));
+        pageDownAct_->setToolTip(tr("下一页 (PgDn)"));
+        connect(pageDownAct_, &QAction::triggered, this, [this] { stepPage(1); });
+
+        artboardsAct_ = bar->addAction(tr("全部画板"));
+        artboardsAct_->setShortcut(QKeySequence(Qt::Key_0));
+        artboardsAct_->setToolTip(tr("全部画板 (0)"));
+        connect(artboardsAct_, &QAction::triggered, this, [this] { showAllArtboards(); });
+
+        bar->addSeparator();
+
+        // 侧栏开关不做 checkable：设计稿里它没有常驻高亮，
+        // 而且 checkable 会引入 Qt 原生选中态的配色，和设计不一致。
+        sidebarAct_ = bar->addAction(tr("侧栏"));
+        sidebarAct_->setShortcut(QKeySequence(Qt::Key_Tab));
+        sidebarAct_->setToolTip(tr("显示/隐藏侧栏 (Tab)"));
+        connect(sidebarAct_, &QAction::triggered, this, [this] { toggleSidebar(); });
+
+        settingsAct_ = bar->addAction(tr("设置"));
+        settingsAct_->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
+        settingsAct_->setToolTip(tr("设置 (Ctrl+,)"));
+        connect(settingsAct_, &QAction::triggered, this, [this] { showSettings(); });
+
+        // 把功能区推到左边，窗口按钮贴右
+        auto* spacer = new QWidget(bar);
+        spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        bar->addWidget(spacer);
+        bar->addWidget(buildCaptionButtons(bar));
+
+        // 按钮尺寸写死 32×32、图标 20×20 居中：
+        // 让 QToolBar 自己排会把按钮压扁，图标比例就跟着变形，所以每颗都定死。
+        // 注意不要开 autoRaise：那会让原生样式接管 checked 态，
+        // 用 QPalette::Highlight（accent 蓝）画底，看着像被高亮选中。
+        const int btn = dim::size_toolbar_button;
+        const int icon = dim::size_toolbar_icon;
+        for (QAction* act : bar->actions()) {
+            if (act->isSeparator()) continue;
+            QWidget* w = bar->widgetForAction(act);
+            if (auto* tb = qobject_cast<QToolButton*>(w)) {
+                tb->setFixedSize(btn, btn);
+                tb->setIconSize(QSize(icon, icon));
+                tb->setAutoRaise(false);
+            }
+        }
+
+        // 所有动作统一挂日志：以后新增按钮自动带上，不用逐个加。
+        // 用 action->triggered 而不是在每个 handler 里手写，避免漏加。
+        for (QAction* act : bar->actions()) {
+            if (act->isSeparator()) continue;
+            connect(act, &QAction::triggered, this, [act] {
+                const QString name = act->text().isEmpty() ? QStringLiteral("(无标题)")
+                                                           : act->text();
+                const QString key = act->shortcut().toString();
+                v233::log::Action(name, key.isEmpty() ? QString() : QStringLiteral("(%1)").arg(key));
+            });
+        }
+    }
+
+
+// 文件名标签：宽度固定，超长用省略号；鼠标悬停时横向滚动显示完整名字。
+// 这样工具栏布局不会因为文件名长短而整体位移（那会让按钮"跑位"）。
+class FileNameLabel : public QWidget {
+public:
+    explicit FileNameLabel(QWidget* parent) : QWidget(parent) {
+        setAttribute(Qt::WA_TransparentForMouseEvents, false);
+        setFixedWidth(200);
+        setCursor(Qt::ArrowCursor);
+        scroll_.setInterval(40);
+        connect(&scroll_, &QTimer::timeout, this, [this] {
+            offset_ += 2;
+            const int textW = fontMetrics().horizontalAdvance(full_);
+            if (textW <= width() || offset_ > textW) offset_ = 0;
+            update();
+        });
+    }
+
+    void setFullText(const QString& text) {
+        full_ = text;
+        setToolTip(text);
+        offset_ = 0;
+        const int textW = fontMetrics().horizontalAdvance(text);
+        if (!hovered_ && textW <= width()) scroll_.stop();
+        update();
+    }
+
+    QSize sizeHint() const override { return QSize(200, fontMetrics().height() + 4); }
+
+protected:
+    void enterEvent(QEnterEvent*) override {
+        hovered_ = true;
+        if (fontMetrics().horizontalAdvance(full_) > width()) scroll_.start();
+    }
+    void leaveEvent(QEvent*) override {
+        hovered_ = false;
+        scroll_.stop();
+        offset_ = 0;
+        update();
+    }
+
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.setPen(v233::ui::C(v233::ui::Current().text_primary));
+        p.setFont(font());
+        const QRect r = rect().adjusted(0, 0, 0, 0);
+        const int textW = fontMetrics().horizontalAdvance(full_);
+        if (textW <= width()) {
+            p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter, full_);
+            return;
+        }
+        if (!hovered_) {
+            // 静止态：省略号
+            p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter,
+                       fontMetrics().elidedText(full_, Qt::ElideRight, width()));
+            return;
+        }
+        // 悬停态：滚动
+        p.setClipRect(r);
+        p.drawText(QRect(-offset_, 0, textW + 8, height()), Qt::AlignLeft | Qt::AlignVCenter, full_);
+    }
+
+private:
+    QString full_;
+    int offset_ = 0;
+    bool hovered_ = false;
+    QTimer scroll_;
+};
+
+// 最小化 / 最大化(还原) / 关闭：并进工具栏右侧，不再依赖系统标题栏
+    static constexpr int kCaptionIconSize = 16;
+
+    static QIcon captionIcon(const QString& name) {
+        return v233::ui::ToolbarIcon(name, kCaptionIconSize, v233::ui::Current().text_primary);
+    }
+
+    QWidget* buildCaptionButtons(QWidget* parent) {
+        auto* box = new QWidget(parent);
+        captionBar_ = box;
+        box->setObjectName(QStringLiteral("CaptionBar"));
+        auto* lay = new QHBoxLayout(box);
+        lay->setContentsMargins(6, 0, 0, 0);
+        lay->setSpacing(2);
+
+        const int w = 40;
+        const int h = dim::size_toolbar_button;
+
+        minBtn_ = new QToolButton(box);
+        minBtn_->setObjectName(QStringLiteral("CaptionButton"));
+        minBtn_->setFixedSize(w, h);
+        minBtn_->setIconSize(QSize(kCaptionIconSize, kCaptionIconSize));
+        minBtn_->setAccessibleName(tr("最小化"));
+        minBtn_->setToolTip(tr("最小化"));
+        connect(minBtn_, &QToolButton::clicked, this, &QWidget::showMinimized);
+
+        maxBtn_ = new QToolButton(box);
+        maxBtn_->setObjectName(QStringLiteral("CaptionButton"));
+        maxBtn_->setFixedSize(w, h);
+        maxBtn_->setIconSize(QSize(kCaptionIconSize, kCaptionIconSize));
+        maxBtn_->setToolTip(tr("最大化"));
+        connect(maxBtn_, &QToolButton::clicked, this, [this] { toggleMaximized(); });
+
+        closeBtn_ = new QToolButton(box);
+        closeBtn_->setObjectName(QStringLiteral("CloseButton"));
+        closeBtn_->setFixedSize(w, h);
+        closeBtn_->setIconSize(QSize(kCaptionIconSize, kCaptionIconSize));
+        closeBtn_->setAccessibleName(tr("关闭"));
+        closeBtn_->setToolTip(tr("关闭"));
+        connect(closeBtn_, &QToolButton::clicked, this, &QWidget::close);
+
+        lay->addWidget(minBtn_);
+        lay->addWidget(maxBtn_);
+        lay->addWidget(closeBtn_);
+        updateMaximizeGlyph();
+        return box;
+    }
+
+    void toggleMaximized() {
+        isMaximized() ? showNormal() : showMaximized();
+        updateMaximizeGlyph();
+    }
+
+    void updateMaximizeGlyph() {
+        if (!maxBtn_) return;
+        // 还原态用双框，最大化态用单框
+        const auto label = isMaximized() ? tr("还原") : tr("最大化");
+        maxBtn_->setIcon(captionIcon(isMaximized() ? QStringLiteral("restore")
+                                                  : QStringLiteral("maximize")));
+        maxBtn_->setToolTip(label);
+        maxBtn_->setAccessibleName(label);
+    }
+
+    void changeEvent(QEvent* e) override {
+        QMainWindow::changeEvent(e);
+        if (e->type() == QEvent::WindowStateChange) {
+            v233::log::Info(QStringLiteral("ui"),
+                             QStringLiteral("窗口状态 %1").arg(isFullScreen()   ? QStringLiteral("全屏")
+                                 : isMaximized()    ? QStringLiteral("最大化")
+                                                    : QStringLiteral("普通")));
+            updateMaximizeGlyph();
+            // 最大化/还原后画布尺寸变了：如果还在"适应窗口"模式就跟过去，
+            // 用户手动缩放过就别动他的视口。
+            QTimer::singleShot(0, this, [this] {
+                if (canvas_ && canvas_->isFitMode()) canvas_->fitToWindow();
+            });
+        }
+    }
+
+    // 无边框后，拖动 / 边缘缩放 / 吸附 全靠把命中测试交还给系统
+    bool nativeEvent(const QByteArray& type, void* msg, qintptr* result) override {
+        auto* m = static_cast<MSG*>(msg);
+
+        // 把整个非客户区（标题栏 + 边框）收掉：内容铺满整个窗口，
+        // 但窗口本身仍是普通框架窗口，所以 DWM 的阴影/圆角/吸附都保留。
+        if (m->message == WM_NCCALCSIZE && m->wParam == TRUE) {
+            auto* p = reinterpret_cast<NCCALCSIZE_PARAMS*>(m->lParam);
+            if (isMaximized()) {
+                // 最大化时让出边框厚度，否则内容会溢出到任务栏下面
+                const int fx = GetSystemMetrics(SM_CXSIZEFRAME) +
+                               GetSystemMetrics(SM_CXPADDEDBORDER);
+                const int fy = GetSystemMetrics(SM_CYSIZEFRAME) +
+                               GetSystemMetrics(SM_CXPADDEDBORDER);
+                p->rgrc[0].left += fx;
+                p->rgrc[0].right -= fx;
+                p->rgrc[0].top += fy;
+                p->rgrc[0].bottom -= fy;
+            }
+            *result = 0;
+            return true;
+        }
+
+        if (m->message != WM_NCHITTEST) return QMainWindow::nativeEvent(type, msg, result);
+
+        // 统一用客户区坐标：ScreenToClient 比"GetWindowRect + 手算边框"可靠，
+        // DWM 会让 GetWindowRect 多出不可见的缩放边框。
+        POINT pt{GET_X_LPARAM(m->lParam), GET_Y_LPARAM(m->lParam)};
+        ScreenToClient(reinterpret_cast<HWND>(winId()), &pt);
+        const int x = pt.x;
+        const int y = pt.y;
+
+        RECT wr{};
+        GetWindowRect(reinterpret_cast<HWND>(winId()), &wr);
+        const int w = wr.right - wr.left;
+        const int h = wr.bottom - wr.top;
+
+        // 最大化时边缘不能拖动缩放
+        if (!isMaximized()) {
+            const int b = 6;
+            const bool left = x < b, right = x >= w - b;
+            const bool top = y < b, bottom = y >= h - b;
+            if (top && left) { *result = HTTOPLEFT; return true; }
+            if (top && right) { *result = HTTOPRIGHT; return true; }
+            if (bottom && left) { *result = HTBOTTOMLEFT; return true; }
+            if (bottom && right) { *result = HTBOTTOMRIGHT; return true; }
+            if (left) { *result = HTLEFT; return true; }
+            if (right) { *result = HTRIGHT; return true; }
+            if (top) { *result = HTTOP; return true; }
+            if (bottom) { *result = HTBOTTOM; return true; }
+        }
+
+        // 工具栏当标题栏：可拖动、双击最大化、右键出系统菜单。
+        // 但**落点只要在按钮上就必须还给客户端**，否则点击会被当成拖窗口，
+        // 所有工具栏按钮都会失灵。这里逐个比对按钮矩形，不依赖 childAt
+        // （childAt 在 QToolBar 上不可靠，实测前一段全被判成标题栏）。
+        if (y < dim::size_toolbar_height) {
+            if (HitInteractive(x, y)) return QMainWindow::nativeEvent(type, msg, result);
+            *result = HTCAPTION;
+            return true;
+        }
+        return QMainWindow::nativeEvent(type, msg, result);
+    }
+
+    // 点是否落在某个可点击控件上（工具按钮 / 窗口按钮）
+    bool HitInteractive(int x, int y) const {
+        const QPoint p(x, y);
+        auto covers = [&](QWidget* w) {
+            if (!w || !w->isVisible()) return false;
+            return QRect(w->mapTo(this, QPoint(0, 0)), w->size()).contains(p);
+        };
+
+        if (covers(captionBar_)) {
+            // 窗口按钮是 captionBar_ 的子控件，但它整块都属于客户端
+            return true;
+        }
+        if (auto* bar = qobject_cast<QToolBar*>(toolbar_)) {
+            for (QAction* act : bar->actions()) {
+                QWidget* w = bar->widgetForAction(act);
+                if (!w) continue;
+                // 只有按钮才算交互；品牌区、弹簧留给拖动
+                if (qobject_cast<QAbstractButton*>(w) && covers(w)) return true;
+            }
+        }
+        return false;
+    }
+
+    QWidget* buildSidebar(QWidget* parent) {
+        auto* pane = new QWidget(parent);
+        pane->setObjectName(QStringLiteral("Sidebar"));
+        pane->setFixedWidth(dim::size_sidebar_width);
+
+        const int pad = dim::size_sidebar_padding;
+        auto* lay = new QVBoxLayout(pane);
+        lay->setContentsMargins(pad, pad, pad, pad);
+        lay->setSpacing(dim::space_md);
+
+        auto* title = new QLabel(tr("文件信息"), pane);
+        title->setObjectName(QStringLiteral("SidebarTitle"));
+        lay->addWidget(title);
+
+        preview_ = new QLabel(pane);
+        preview_->setObjectName(QStringLiteral("PreviewBox"));
+        preview_->setAlignment(Qt::AlignCenter);
+        preview_->setFixedHeight(124);
+        preview_->setScaledContents(false);
+        lay->addWidget(preview_);
+
+        auto* grid = new QGridLayout();
+        grid->setContentsMargins(0, 0, 0, 0);
+        grid->setHorizontalSpacing(dim::space_sm);
+        grid->setVerticalSpacing(0);
+
+        static const char* kLabels[] = {"文件名", "格式", "尺寸", "色彩", "图层", "文件大小", "修改时间"};
+        for (int i = 0; i < 7; ++i) {
+            auto* k = new QLabel(tr(kLabels[i]), pane);
+            k->setObjectName(QStringLiteral("FieldLabel"));
+            k->setFixedHeight(24);
+            auto* v = new QLabel(QStringLiteral("—"), pane);
+            v->setObjectName(QStringLiteral("FieldValue"));
+            v->setFixedHeight(24);
+            v->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            v->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            grid->addWidget(k, i, 0);
+            grid->addWidget(v, i, 1);
+            fieldValues_[i] = v;
+        }
+        grid->setColumnStretch(1, 1);
+        lay->addLayout(grid);
+
+        hint_ = new QLabel(pane);
+        hint_->setObjectName(QStringLiteral("HintBox"));
+        hint_->setWordWrap(true);
+        hint_->setContentsMargins(8, 6, 8, 6);
+        hint_->hide();
+        lay->addWidget(hint_);
+
+        lay->addStretch(1);
+        return pane;
+    }
+
+    QWidget* buildFilmstrip(QWidget* parent) {
+        auto* strip = new QWidget(parent);
+        strip->setObjectName(QStringLiteral("Filmstrip"));
+        strip->setFixedHeight(dim::size_filmstrip_height);
+
+        auto* outer = new QHBoxLayout(strip);
+        outer->setContentsMargins(8, 0, 8, 0);
+        outer->setSpacing(0);
+
+        stripScroll_ = new QScrollArea(strip);
+        stripScroll_->setWidgetResizable(true);
+        stripScroll_->setFrameShape(QFrame::NoFrame);
+        stripScroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        // 设计稿 §5.5：不显示滚动条，靠滚轮横向滚
+        stripScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        stripScroll_->installEventFilter(this);
+
+        stripHost_ = new QWidget(stripScroll_);
+        stripLayout_ = new QHBoxLayout(stripHost_);
+        stripLayout_->setContentsMargins(0, 4, 0, 4);
+        stripLayout_->setSpacing(dim::space_sm);
+        stripLayout_->addStretch(1);
+        stripScroll_->setWidget(stripHost_);
+        // 画廊自己处理拖拽平移和点击选中（子项忽略鼠标事件后冒泡到这里）
+        stripScroll_->viewport()->installEventFilter(this);
+        stripScroll_->viewport()->setCursor(Qt::OpenHandCursor);
+
+        outer->addWidget(stripScroll_, 1);
+        return strip;
+    }
+
+    void buildStatusBar() {
+        fileLabel_ = new QLabel(this);
+        infoLabel_ = new QLabel(this);
+        infoLabel_->setObjectName(QStringLiteral("StatusInfo"));
+        zoomLabel_ = new QLabel(this);
+        zoomLabel_->setObjectName(QStringLiteral("StatusZoom"));
+        zoomLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        zoomLabel_->setMinimumWidth(90);
+
+        statusBar()->addWidget(fileLabel_, 1);
+        statusBar()->addPermanentWidget(infoLabel_);
+        statusBar()->addPermanentWidget(zoomLabel_);
+
+        connect(canvas_, &CanvasWidget::scaleChanged, this, [this](double s) {
+            const int pct = qRound(s * 100.0);
+            zoomLabel_->setText(QStringLiteral("%1%").arg(pct));
+            // 按整数百分比去重：滚轮连续缩放不会刷满日志
+            if (pct != lastLoggedZoom_) {
+                lastLoggedZoom_ = pct;
+                v233::log::Info(QStringLiteral("zoom"), QStringLiteral("%1%").arg(pct));
+            }
+        });
+    }
+
+    // ------------------------------------------------------------ 刷新
+    void setEmptyMode(bool empty) {
+        content_->setCurrentIndex(empty ? 0 : 1);
+        sidebar_->setVisible(!empty && sidebarVisible_);
+        filmstrip_->setVisible(!empty);
+        if (empty) {
+            titleLabel_->setFullText(QStringLiteral("233View"));
+            fileLabel_->clear();
+            infoLabel_->clear();
+            zoomLabel_->clear();
+            setWindowTitle(tr("233View"));
+        }
+    }
+
+    // ------------------------------------------------------------ 动画（GIF）
+    // QMovie 负责解码和帧节拍；画布只负责「换像素、不动缩放」，
+    // 这样播放过程中滚轮缩放、拖拽都不会被打断。
+    void stopAnimation() {
+        if (!movie_) return;
+        movie_->stop();
+        movie_->disconnect();
+        movie_->deleteLater();
+        movie_ = nullptr;
+    }
+
+    bool startAnimation(const QString& path) {
+        if (QFileInfo(path).suffix().compare(QStringLiteral("gif"), Qt::CaseInsensitive) != 0) {
+            return false;
+        }
+        auto* movie = new QMovie(path, QByteArray(), this);
+        if (!movie->isValid() || movie->frameCount() < 2) {
+            // 单帧 GIF 当静态图处理，免得白搭一个定时器
+            delete movie;
+            return false;
+        }
+        movie->setCacheMode(QMovie::CacheNone);
+        movie_ = movie;
+
+        connect(movie, &QMovie::frameChanged, this, [this] {
+            if (!movie_) return;
+            canvas_->updateFrame(movie_->currentPixmap().toImage());
+        });
+
+        // 先用第一帧把尺寸和缩放定下来，再开始播放
+        if (!movie->jumpToFrame(0)) {
+            stopAnimation();
+            return false;
+        }
+        const QImage first = movie->currentPixmap().toImage();
+        if (first.isNull()) {
+            stopAnimation();
+            return false;
+        }
+        canvas_->setImage(first);
+        QTimer::singleShot(0, canvas_, &CanvasWidget::fitToWindow);
+        movie->start();
+        v233::log::Info(QStringLiteral("anim"),
+                        QStringLiteral("GIF 播放 %1  帧=%2").arg(QFileInfo(path).fileName())
+                            .arg(movie->frameCount()));
+        return true;
+    }
+
+    void showLoadError(const QString& path, const QString& error) {
+        fileLabel_->setObjectName(QStringLiteral("StatusError"));
+        fileLabel_->setText(tr("%1 · 打不开：%2").arg(QFileInfo(path).fileName(), error));
+        fileLabel_->style()->unpolish(fileLabel_);
+        fileLabel_->style()->polish(fileLabel_);
+    }
+
+    void refreshSidebar() {
+        if (current_.isEmpty()) return;
+        const QFileInfo fi(current_);
+
+        preview_->setPixmap(QPixmap::fromImage(canvas_->image()).scaled(
+            dim::size_sidebar_thumb, 120, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+
+        fieldValues_[0]->setText(fi.fileName());
+        fieldValues_[0]->setToolTip(fi.fileName());
+        fieldValues_[1]->setText(meta_.formatName.isEmpty() ? fi.suffix().toUpper()
+                                                            : meta_.formatName);
+        fieldValues_[2]->setText(QStringLiteral("%1 × %2 px")
+                                     .arg(canvas_->image().width())
+                                     .arg(canvas_->image().height()));
+        fieldValues_[3]->setText(meta_.colorMode.isEmpty()
+                                     ? QStringLiteral("—")
+                                     : QStringLiteral("%1 · %2 bit")
+                                           .arg(meta_.colorMode)
+                                           .arg(meta_.bitDepth));
+        fieldValues_[4]->setText(meta_.layerCount > 0 ? QString::number(meta_.layerCount)
+                                                      : QStringLiteral("—"));
+        fieldValues_[5]->setText(QLocale().formattedDataSize(fi.size()));
+        fieldValues_[6]->setText(fi.lastModified().toString(QStringLiteral("yyyy-MM-dd")));
+
+        QStringList hints;
+        if (!boundsHint_.isEmpty()) hints << boundsHint_;
+        if (!currentNote_.isEmpty()) hints << currentNote_;
+        if (hints.isEmpty()) {
+            hint_->hide();
+        } else {
+            hint_->setText(hints.join(QStringLiteral("\n")));
+            hint_->show();
+        }
+    }
+
+    void refreshFilmstrip() {
+        if (current_.isEmpty()) return;
+
+        const QDir dir = QFileInfo(current_).absoluteDir();
+        const QStringList files = dir.entryList(ImageFilters(), QDir::Files, QDir::Name);
+
+        // 目录里只有一个文件时整条藏起来（省空间）
+        if (files.size() <= 1) {
+            clearStrip();
+            filmstrip_->hide();
+            return;
+        }
+        filmstrip_->show();
+
+        // 目录 + 文件列表都没变：只切高亮，一个缩略图都不重解、控件也不重建。
+        // 这样点缩略图 / 按 ←→ 是瞬时的。
+        const QString key =
+            dir.absolutePath() + QLatin1Char('\n') + files.join(QLatin1Char('\n'));
+        if (key == stripKey_ && stripItems_.size() == files.size()) {
+            updateStripCurrent();
+            return;
+        }
+
+        clearStrip();
+        stripKey_ = key;
+
+        int insertAt = 0;
+        for (const QString& name : files) {
+            const QString full = dir.absoluteFilePath(name);
+            auto* item = new StripItem(full, stripHost_);
+            pendingThumbs_.append(qMakePair(item, full));
+            item->onClicked = [this](const QString& p) { loadPath(p); };
+            stripLayout_->insertWidget(insertAt++, item);
+            stripItems_.append(item);
+        }
+
+        updateStripCurrent();
+        if (!pendingThumbs_.isEmpty()) {
+            thumbClock_.start();
+            thumbPump_->start();
+        }
+        // 布局要两拍才稳定（控件入布局 → 几何计算），第二拍再滚
+        QTimer::singleShot(0, this, [this] {
+            if (QLayout* lay = stripHost_->layout()) lay->activate();
+            QTimer::singleShot(0, this, [this] { scrollToCurrent(); });
+        });
+    }
+
+    // 缩略图缓存：先查内存，再查磁盘，最后才解码。
+    // 键包含修改时间与大小，文件被改过就自动失效。
+    // 磁盘这一层是关键——大文件（几百 MB 的 PSD）第一次解码慢，
+    // 之后直接读 PNG，不再重复解析。所以大文件也不需要"降级成格式图标"。
+    QPixmap ThumbFor(const QString& path) {
+        const QFileInfo fi(path);
+        const QString key = QStringLiteral("%1|%2|%3|%4")
+                                .arg(fi.absoluteFilePath())
+                                .arg(fi.lastModified().toMSecsSinceEpoch())
+                                .arg(fi.size())
+                                .arg(dim::size_filmstrip_thumb);
+        if (const QPixmap* hit = stripCache_.object(key)) return *hit;
+
+        const QString disk = ThumbCachePath(key);
+
+        // 1) 磁盘缓存
+        if (!disk.isEmpty()) {
+            QPixmap cached(disk);
+            if (!cached.isNull()) {
+                stripCache_.insert(key, new QPixmap(cached), 1);
+                return cached;
+            }
+        }
+
+        // 2) 真正解码
+        QImage img;
+        ImageMeta meta;
+        QString err;
+        LoadImageFile(path, 0, img, meta, err, dim::size_filmstrip_thumb);
+        const QPixmap pm = QPixmap::fromImage(img);
+
+        // 3) 落盘（失败就算了，不影响显示）
+        if (!disk.isEmpty() && !pm.isNull()) {
+            QDir().mkpath(QFileInfo(disk).absolutePath());
+            pm.save(disk, "PNG");
+        }
+
+        // 返回空的也要缓存：坏文件不该每次切换都重试
+        stripCache_.insert(key, new QPixmap(pm), 1);
+        return pm;
+    }
+
+    // 缓存文件路径：%LOCALAPPDATA%\233View\thumbs\<md5>.png
+    static QString ThumbCachePath(const QString& key) {
+        const QString base = qEnvironmentVariable("LOCALAPPDATA");
+        if (base.isEmpty()) return QString();
+        const QByteArray hash =
+            QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Md5).toHex();
+        return base + QStringLiteral("/233View/thumbs/") + QString::fromLatin1(hash) +
+               QStringLiteral(".png");
+    }
+
+    void clearStrip() {
+        while (QLayoutItem* item = stripLayout_->takeAt(0)) {
+            if (QWidget* w = item->widget()) w->deleteLater();
+            delete item;
+        }
+        stripLayout_->addStretch(1);
+        stripItems_.clear();
+        stripKey_.clear();
+        pendingThumbs_.clear();
+        if (thumbPump_) thumbPump_->stop();
+    }
+
+    void updateStripCurrent() {
+        for (StripItem* item : stripItems_) {
+            item->setCurrent(item->path().compare(current_, Qt::CaseInsensitive) == 0);
+        }
+        // 选中项一换就把它滚到中间。
+        // 之前只在重建胶片条时滚一次，用左右键翻图或点末尾的缩略图时
+        // 选中框会跑到视口外，看起来像"后面还有图但翻不到"。
+        if (stripScroll_) {
+            if (QLayout* lay = stripHost_->layout()) lay->activate();
+            scrollToCurrent();
+        }
+    }
+
+    // 滚轮缩放时在画布正中弹一个半透明百分比，停手 700ms 后淡出
+    void showZoomHud(double scale) {
+        if (!zoomHud_) return;
+
+        zoomHud_->setPercent(qRound(scale * 100.0));
+        centerZoomHud();
+        zoomHud_->show();
+        zoomHud_->raise();
+
+        zoomHudHide_->start();
+
+        // 已经在显示就别重播淡入，避免连续滚轮时闪
+        if (zoomHudFx_->opacity() < 0.85) {
+            zoomHudFade_->stop();
+            zoomHudFade_->setDuration(80);  // tokens.motion.hover
+            zoomHudFade_->setStartValue(zoomHudFx_->opacity());
+            zoomHudFade_->setEndValue(0.9);
+            zoomHudFade_->start();
+        }
+    }
+
+    void fadeZoomHud() {
+        if (!zoomHud_ || !zoomHud_->isVisible()) return;
+        zoomHudFade_->stop();
+        zoomHudFade_->setDuration(240);
+        zoomHudFade_->setStartValue(zoomHudFx_->opacity());
+        zoomHudFade_->setEndValue(0.0);
+        zoomHudFade_->start();
+    }
+
+    void centerZoomHud() {
+        if (!zoomHud_ || !canvas_) return;
+        const QSize s = zoomHud_->size();
+        zoomHud_->move((canvas_->width() - s.width()) / 2,
+                       (canvas_->height() - s.height()) / 2);
+    }
+
+    // 每次事件循环处理一张缩略图：整条胶片条立刻可见，真图逐渐填进来。
+    // 放主线程而不是工作线程：插件里的 WIC 需要 COM 初始化，跨线程容易出问题。
+    void pumpOneThumb() {
+        if (pendingThumbs_.isEmpty()) {
+            thumbPump_->stop();
+            v233::log::Info(QStringLiteral("strip"),
+                             QStringLiteral("胶片条缩略图填充完成，用时 %1ms").arg(thumbClock_.elapsed()));
+            return;
+        }
+        const auto job = pendingThumbs_.takeFirst();
+        if (!job.first) return;  // 已被销毁
+        job.first->setThumb(ThumbFor(job.second));
+    }
+
+    void scrollToCurrent() {
+        if (!stripScroll_ || stripItems_.isEmpty()) return;
+
+
+        StripItem* target = nullptr;
+        for (StripItem* item : stripItems_) {
+            if (item->path().compare(current_, Qt::CaseInsensitive) == 0) {
+                target = item;
+                break;
+            }
+        }
+        if (!target) return;
+
+        // 布局还没算完时 ensureWidgetVisible 是空操作，先把几何定下来
+        if (QLayout* lay = stripHost_->layout()) lay->activate();
+
+        QScrollBar* hb = stripScroll_->horizontalScrollBar();
+        const int viewport = stripScroll_->viewport()->width();
+        // 目标项居中；两侧各留半屏，滚到头也不突兀
+        const int want = target->x() - (viewport - target->width()) / 2;
+        hb->setValue(qBound(hb->minimum(), want, hb->maximum()));
+    }
+
+    // 胶片条滚轮转成横向滚动（滚动条被藏掉了，没有别的滚动方式）
+    // 同时处理「按住拖拽平移」和「点击选中」——两者都在 viewport 上判定，
+    // 因为 StripItem 已经忽略鼠标事件，会冒泡到这里。
+    bool eventFilter(QObject* obj, QEvent* ev) override {
+        if (stripScroll_ && obj == stripScroll_ && ev->type() == QEvent::Wheel) {
+            auto* we = static_cast<QWheelEvent*>(ev);
+            QScrollBar* hb = stripScroll_->horizontalScrollBar();
+            if (hb) {
+                const int delta = we->angleDelta().y() != 0 ? we->angleDelta().y()
+                                                            : we->angleDelta().x();
+                hb->setValue(hb->value() - delta);
+                return true;
+            }
+        }
+
+        if (stripScroll_ && obj == stripScroll_->viewport()) {
+            QScrollBar* hb = stripScroll_->horizontalScrollBar();
+            if (!hb) return QMainWindow::eventFilter(obj, ev);
+
+            if (ev->type() == QEvent::MouseButtonPress) {
+                auto* me = static_cast<QMouseEvent*>(ev);
+                if (me->button() == Qt::LeftButton) {
+                    stripDragging_ = false;
+                    stripPressPos_ = me->pos();
+                    stripPressValue_ = hb->value();
+                }
+            } else if (ev->type() == QEvent::MouseMove) {
+                auto* me = static_cast<QMouseEvent*>(ev);
+                if (me->buttons() & Qt::LeftButton) {
+                    const int dx = me->pos().x() - stripPressPos_.x();
+                    // 超过阈值才算拖拽，否则轻微抖动会把点击吃掉
+                    if (!stripDragging_ && qAbs(dx) > 4) {
+                        stripDragging_ = true;
+                        stripScroll_->viewport()->setCursor(Qt::ClosedHandCursor);
+                    }
+                    if (stripDragging_) {
+                        hb->setValue(stripPressValue_ - dx);
+                        return true;
+                    }
+                }
+            } else if (ev->type() == QEvent::MouseButtonRelease) {
+                auto* me = static_cast<QMouseEvent*>(ev);
+                if (me->button() == Qt::LeftButton) {
+                    stripScroll_->viewport()->setCursor(Qt::OpenHandCursor);
+                    const bool wasDrag = stripDragging_;
+                    stripDragging_ = false;
+                    if (!wasDrag) {
+                        // 没拖动 → 当成点击：找光标下的项
+                        QWidget* hit = stripScroll_->viewport()->childAt(me->pos());
+                        while (hit && !dynamic_cast<StripItem*>(hit)) {
+                            hit = hit->parentWidget();
+                        }
+                        if (auto* item = dynamic_cast<StripItem*>(hit)) item->activate();
+                    }
+                    return true;
+                }
+            }
+        }
+        return QMainWindow::eventFilter(obj, ev);
+    }
+
+    // ------------------------------------------------------------ 动作
+    void openFileDialog() {
+        const QString path = QFileDialog::getOpenFileName(
+            this, tr("打开图像"), current_.isEmpty() ? QString() : QFileInfo(current_).absolutePath(),
+            tr("图片 (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff *.psd *.psb "
+               "*.svg *.ai *.pdf *.eps *.ico *.heic *.avif *.jxl *.tga *.dds);;所有文件 (*.*)"));
+        if (!path.isEmpty()) loadPath(path);
+    }
+
+    void showSettings() {
+        // 独立非模态窗口：首次创建，之后复用并提到前台（docs/08 §1）
+        if (!settingsWin_) {
+            settingsWin_ = new v233::SettingsWindow(this);
+            settingsWin_->setShortcuts(shortcutGroups());
+            settingsWin_->setHooks([this] { applyTheme(); }, [this] { retranslate(); });
+        }
+        settingsWin_->present();
+    }
+
+    // 设置页「快捷键」表：直接取主窗口真实绑定，不抄文档（DSH §1.4）
+    QVector<v233::ShortcutGroup> shortcutGroups() const {
+        auto key = [](QAction* a) { return a ? a->shortcut().toString(QKeySequence::NativeText) : QString(); };
+        QVector<v233::ShortcutGroup> groups;
+        {
+            v233::ShortcutGroup g;
+            g.titleId = QStringLiteral("KS-g1");
+            g.rows.push_back({QStringLiteral("KS-a1"), key(openAct_)});
+            groups.push_back(g);
+        }
+        {
+            v233::ShortcutGroup g;
+            g.titleId = QStringLiteral("KS-g2");
+            g.rows.push_back({QStringLiteral("KS-a2"), key(fitAct_)});
+            g.rows.push_back({QStringLiteral("KS-a3"), key(actualAct_)});
+            g.rows.push_back({QStringLiteral("KS-a4"), key(zoomOutAct_)});
+            g.rows.push_back({QStringLiteral("KS-a5"), key(rotateAct_)});
+            g.rows.push_back({QStringLiteral("KS-a6"), key(fullAct_)});
+            groups.push_back(g);
+        }
+        {
+            v233::ShortcutGroup g;
+            g.titleId = QStringLiteral("KS-g3");
+            g.rows.push_back({QStringLiteral("KS-a8"), key(prevAct_)});
+            g.rows.push_back({QStringLiteral("KS-a9"), key(pageUpAct_)});
+            g.rows.push_back({QStringLiteral("KS-a10"), key(artboardsAct_)});
+            groups.push_back(g);
+        }
+        {
+            v233::ShortcutGroup g;
+            g.titleId = QStringLiteral("KS-g4");
+            g.rows.push_back({QStringLiteral("KS-a11"), key(sidebarAct_)});
+            g.rows.push_back({QStringLiteral("KS-a12"), key(settingsAct_)});
+            groups.push_back(g);
+        }
+        return groups;
+    }
+
+    // 语言切换后主窗口自己的文案（动作名即 tooltip）
+    void retranslate() {
+        using v233::i18n::T;
+        if (openAct_) openAct_->setText(T("KS-a1"));
+        if (fitAct_) fitAct_->setText(T("KS-a2"));
+        if (actualAct_) actualAct_->setText(T("KS-a3"));
+        if (zoomOutAct_) zoomOutAct_->setText(T("KS-a4"));
+        if (zoomInAct_) zoomInAct_->setText(T("KS-a4"));
+        if (rotateAct_) rotateAct_->setText(T("KS-a5"));
+        if (fullAct_) fullAct_->setText(T("KS-a6"));
+        if (prevAct_) prevAct_->setText(T("KS-a8"));
+        if (nextAct_) nextAct_->setText(T("KS-a8"));
+        if (pageUpAct_) pageUpAct_->setText(T("KS-a9"));
+        if (pageDownAct_) pageDownAct_->setText(T("KS-a9"));
+        if (artboardsAct_) artboardsAct_->setText(T("KS-a10"));
+        if (sidebarAct_) sidebarAct_->setText(T("KS-a11"));
+        if (settingsAct_) {
+            settingsAct_->setText(T("KS-a12"));
+            settingsAct_->setToolTip(QStringLiteral("%1 (Ctrl+,)").arg(T("KS-a12")));
+        }
+        if (emptyTitle_) emptyTitle_->setText(T("EmptyTitle"));
+        if (emptySub_) emptySub_->setText(T("EmptySub"));
+    }
+
+    CanvasWidget* canvas_ = nullptr;
+    QStackedWidget* content_ = nullptr;
+    QWidget* sidebar_ = nullptr;
+    QWidget* filmstrip_ = nullptr;
+    QLabel* preview_ = nullptr;
+    QLabel* hint_ = nullptr;
+    QLabel* fieldValues_[7]{};
+    QLabel* appPixmapLabel_ = nullptr;
+    FileNameLabel* titleLabel_ = nullptr;
+    QWidget* stripHost_ = nullptr;
+    QHBoxLayout* stripLayout_ = nullptr;
+    QScrollArea* stripScroll_ = nullptr;
+    QList<StripItem*> stripItems_;
+    QMovie* movie_ = nullptr;
+    bool stripDragging_ = false;
+    QPoint stripPressPos_;
+    int stripPressValue_ = 0;
+    QString stripKey_;
+    QCache<QString, QPixmap> stripCache_{600};
+    // 缩略图逐张填充：主线程每次事件循环解一张，界面全程不阻塞
+    QTimer* thumbPump_ = nullptr;
+    QList<QPair<StripItem*, QString>> pendingThumbs_;
+    QElapsedTimer thumbClock_;
+
+    QWidget* toolbar_ = nullptr;
+    ZoomHud* zoomHud_ = nullptr;
+    QGraphicsOpacityEffect* zoomHudFx_ = nullptr;
+    QPropertyAnimation* zoomHudFade_ = nullptr;
+    QTimer* zoomHudHide_ = nullptr;
+    int lastLoggedZoom_ = -1;
+    bool dwmApplied_ = false;
+    QWidget* captionBar_ = nullptr;
+    QToolButton* minBtn_ = nullptr;
+    QToolButton* maxBtn_ = nullptr;
+    QToolButton* closeBtn_ = nullptr;
+
+    QAction* openAct_ = nullptr;
+    QAction* fitAct_ = nullptr;
+    QAction* actualAct_ = nullptr;
+    QAction* zoomOutAct_ = nullptr;
+    QAction* zoomInAct_ = nullptr;
+    QAction* rotateAct_ = nullptr;
+    QAction* fullAct_ = nullptr;
+    QAction* prevAct_ = nullptr;
+    QAction* nextAct_ = nullptr;
+    QAction* pageUpAct_ = nullptr;
+    QAction* pageDownAct_ = nullptr;
+    QAction* artboardsAct_ = nullptr;
+    QAction* sidebarAct_ = nullptr;
+    QAction* settingsAct_ = nullptr;
+
+    QLabel* fileLabel_ = nullptr;
+    QLabel* infoLabel_ = nullptr;
+    QLabel* zoomLabel_ = nullptr;
+
+    // 设置窗口（独立非模态；复用单实例）
+    v233::SettingsWindow* settingsWin_ = nullptr;
+    QLabel* emptyTitle_ = nullptr;
+    QLabel* emptySub_ = nullptr;
+
+    QString current_;
+    QString currentNote_;
+    QString boundsHint_;
+    ImageMeta meta_;
+    QProcess* boundsProc_ = nullptr;
+    bool sidebarVisible_ = true;
+    int pageCount_ = 1;
+    int pageIndex_ = 0;
+};
+
+int main(int argc, char** argv) {
+    // 界面缩放必须在 QApplication 之前定（Qt 的高 DPI 缩放只在启动时读一次）
+    const QString scaleFactor = v233::cfg::Config::PeekScaleFactor();
+    if (!scaleFactor.isEmpty()) qputenv("QT_SCALE_FACTOR", scaleFactor.toUtf8());
+
+    QApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("233View"));
+    app.setOrganizationName(QStringLiteral("233View"));
+    app.setApplicationVersion(QStringLiteral(V233_VERSION_STRING));
+    app.setApplicationDisplayName(QStringLiteral(V233_PRODUCT_NAME));
+    v233::log::Init();
+    v233::log::Info(QStringLiteral("startup"),
+                    QStringLiteral("%1 %2 (%3)")
+                        .arg(QStringLiteral(V233_PRODUCT_NAME),
+                             QStringLiteral(V233_VERSION_STRING),
+                             QStringLiteral(V233_BUILD_ID)));
+
+    // 设置：读 ini → 语言 → 主题（默认跟随系统）→ 全局样式
+    v233::cfg::Config::Get().Load();
+    v233::i18n::Set(v233::cfg::Config::Get().lang);
+    // 验收钩子：V233_LANG=en|it|ja|zh-Hant|zh-Hans 临时覆盖语言（截图走查用）
+    const QString envLang = qEnvironmentVariable("V233_LANG");
+    if (!envLang.isEmpty()) {
+        v233::i18n::Set(v233::cfg::Config::LangFromCode(envLang));
+    }
+
+    // V233_THEME=light 仍可用于验收截图（优先级高于 ini，见 docs/07 §5.5）
+    const QString envTheme = qEnvironmentVariable("V233_THEME");
+    if (envTheme.compare(QStringLiteral("light"), Qt::CaseInsensitive) == 0) {
+        v233::ui::SetMode(v233::ui::Mode::Light);
+    } else if (envTheme.compare(QStringLiteral("dark"), Qt::CaseInsensitive) == 0) {
+        v233::ui::SetMode(v233::ui::Mode::Dark);
+    } else {
+        const v233::cfg::ThemeMode tm = v233::cfg::Config::Get().theme;
+        v233::ui::SetMode(tm == v233::cfg::ThemeMode::Dark    ? v233::ui::Mode::Dark
+                          : tm == v233::cfg::ThemeMode::Light ? v233::ui::Mode::Light
+                                                              : v233::ui::Mode::System);
+    }
+
+    MainWindow window;
+    window.show();
+
+    // 跟随系统主题：Windows 改「应用模式」时立刻重上样式
+    QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &window,
+                     [&window] {
+                         if (v233::ui::CurrentMode() == v233::ui::Mode::System) window.applyTheme();
+                     });
+
+    // 验收钩子：V233_OPEN_SETTINGS=1 启动即打开设置窗口（截图/走查用）
+    if (qEnvironmentVariableIsSet("V233_OPEN_SETTINGS")) {
+        QTimer::singleShot(300, &window, [&window] { window.openSettingsForTest(); });
+    }
+
+    const QStringList args = app.arguments();
+    if (args.size() > 1 && !args.at(1).startsWith(QLatin1Char('-'))) {
+        window.loadPath(args.at(1));
+    }
+
+    return app.exec();
+}
