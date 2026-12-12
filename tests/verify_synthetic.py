@@ -16,7 +16,10 @@ from make_synthetic_psd import OUT_DIR, W, H, build_cases  # noqa: E402
 
 def main():
     dump_exe = sys.argv[1] if len(sys.argv) > 1 else r"F:\jiujiview\build\psd_dump.exe"
-    tmp_dir = os.path.join(OUT_DIR, "_out")
+    # 第二参数可指定输出目录：从 build/ 调起 psd_dump 时，tests\_out 和 out\
+    # 这两个目录在某些沙箱环境里没有当前用户的写权限（ACL 只有 Users:RX），
+    # C++ 端 WIC 建文件会失败而 Python/cmd 反而能写，容易误判成解码坏了。
+    tmp_dir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(OUT_DIR, "_out")
     os.makedirs(tmp_dir, exist_ok=True)
 
     cases = build_cases()
