@@ -204,6 +204,8 @@ if(V233_BUILD_APP)
             src/app/canvas_widget.h
             src/app/edge_overlay.cpp
             src/app/edge_overlay.h
+            src/app/open_with.cpp
+            src/app/open_with.h
         )
         set_target_properties(233View PROPERTIES
             MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
@@ -215,6 +217,22 @@ if(V233_BUILD_APP)
         add_executable(233Render WIN32 src/tools/render_helper.cpp)
         set_target_properties(233Render PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
         target_link_libraries(233Render PRIVATE Qt6::Gui ole32 oleaut32)
+
+        # ---------------------------------------------------- MCP 只读服务 (V1.1)
+        # 独立进程：AI 客户端 spawn 它，stdio 一行一条 JSON-RPC。
+        # 只读面（list/info/render/doctor）。控制台子系统，不建窗口。
+        add_executable(233View.Mcp
+            src/mcp/main.cpp
+            src/mcp/tools.cpp
+            src/mcp/tools.h
+            src/app/image_loader.cpp
+            src/app/image_loader.h
+        )
+        set_target_properties(233View.Mcp PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
+            OUTPUT_NAME "233View.Mcp")
+        target_include_directories(233View.Mcp PRIVATE src/app "${CMAKE_BINARY_DIR}/gen")
+        target_link_libraries(233View.Mcp PRIVATE v233_core Qt6::Core Qt6::Gui)
     else()
         message(STATUS "未找到 Qt6，跳过看图器（只构建 core / thumb / psd_dump）")
     endif()

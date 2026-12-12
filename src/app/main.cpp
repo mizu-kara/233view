@@ -52,6 +52,7 @@
 
 #include "canvas_widget.h"
 #include "edge_overlay.h"
+#include "open_with.h"
 #include "i18n.h"
 #include "image_loader.h"
 #include "log.h"
@@ -442,6 +443,7 @@ public:
         // 标题栏只留应用名，文件名放工具栏——两处都写就成了重复信息
         setWindowTitle(tr("233View"));
         titleLabel_->setFullText(QFileInfo(path).fileName());
+        updateOpenWithAction();
         v233::log::Info(QStringLiteral("load"),
                          QStringLiteral("成功 %1x%2 格式=%3 模式=%4/%5位 层=%6 页=%7/%8 %9ms%10")
                              .arg(img.width())
@@ -456,6 +458,54 @@ public:
                              .arg(meta.note.isEmpty() ? QString() : QStringLiteral("  [%1]").arg(meta.note)));
 
         if (meta.formatName == QStringLiteral("AI")) startBoundsProbe(current_);
+    }
+
+    // 「用编辑器打开」：按当前文件后缀找对应编辑器并启动。
+    // 探测与启动都在 open_with 里，这里只负责 UI 反馈。
+    void openWithEditor() {
+        if (current_.isEmpty()) return;
+        const QFileInfo fi(current_);
+        const QString ext = QLatin1Char('.') + fi.suffix().toLower();
+        QString err;
+        if (v233::openwith::Launch(ext, current_, &err)) {
+            flashStatus(tr("已用编辑器打开：%1").arg(fi.fileName()));
+        } else {
+            flashStatus(err, true);
+        }
+    }
+
+    // 按钮是否可用 + 提示文案（本机有没有能打开这个格式的编辑器）
+    void updateOpenWithAction() {
+        if (!openWithAct_) return;
+        if (current_.isEmpty()) {
+            openWithAct_->setEnabled(false);
+            openWithAct_->setToolTip(tr("用编辑器打开 (Ctrl+E)"));
+            return;
+        }
+        const QString ext = QLatin1Char('.') + QFileInfo(current_).suffix().toLower();
+        const auto ed = v233::openwith::Find(ext);
+        openWithAct_->setEnabled(!ed.exePath.isEmpty());
+        openWithAct_->setToolTip(ed.exePath.isEmpty()
+                                     ? tr("本机没有能打开 %1 的编辑器").arg(ext)
+                                     : tr("用 %1 打开 (Ctrl+E)").arg(ed.displayName));
+    }
+
+    // 状态栏中间段临时显示一条消息，2 秒后恢复
+    void flashStatus(const QString& text, bool danger = false) {
+        if (!infoLabel_) return;
+        const QString keep = infoLabel_->text();
+        const QString keepName = infoLabel_->objectName();
+        infoLabel_->setObjectName(danger ? QStringLiteral("StatusError")
+                                         : QStringLiteral("StatusInfo"));
+        infoLabel_->setText(text);
+        infoLabel_->style()->unpolish(infoLabel_);
+        infoLabel_->style()->polish(infoLabel_);
+        QTimer::singleShot(2000, infoLabel_, [this, keep, keepName] {
+            infoLabel_->setObjectName(keepName);
+            infoLabel_->setText(keep);
+            infoLabel_->style()->unpolish(infoLabel_);
+            infoLabel_->style()->polish(infoLabel_);
+        });
     }
 
     void startBoundsProbe(const QString& path) {
@@ -587,6 +637,7 @@ public:
         setIcon(artboardsAct_, "artboards");
         setIcon(sidebarAct_, "sidebar");
         setIcon(settingsAct_, "settings");
+        setIcon(openWithAct_, "openwith");
         minBtn_->setIcon(captionIcon(QStringLiteral("minimize")));
         closeBtn_->setIcon(captionIcon(QStringLiteral("close")));
         updateMaximizeGlyph();
@@ -837,6 +888,13 @@ private:
         settingsAct_->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
         settingsAct_->setToolTip(tr("设置 (Ctrl+,)"));
         connect(settingsAct_, &QAction::triggered, this, [this] { showSettings(); });
+
+        // 用编辑器打开（V1.1 M5-A）：本机没有对应编辑器时置灰
+        openWithAct_ = bar->addAction(tr("用编辑器打开"));
+        openWithAct_->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
+        openWithAct_->setToolTip(tr("用编辑器打开 (Ctrl+E)"));
+        openWithAct_->setEnabled(false);
+        connect(openWithAct_, &QAction::triggered, this, [this] { openWithEditor(); });
 
         // 把功能区推到左边，窗口按钮贴右
         auto* spacer = new QWidget(bar);
@@ -1730,6 +1788,7 @@ private:
     QAction* artboardsAct_ = nullptr;
     QAction* sidebarAct_ = nullptr;
     QAction* settingsAct_ = nullptr;
+    QAction* openWithAct_ = nullptr;
 
     QLabel* fileLabel_ = nullptr;
     QLabel* infoLabel_ = nullptr;

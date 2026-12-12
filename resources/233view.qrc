@@ -11,6 +11,7 @@
         <file alias="icons/toolbar/fullscreen.svg">icons/toolbar/fullscreen.svg</file>
         <file alias="icons/toolbar/next.svg">icons/toolbar/next.svg</file>
         <file alias="icons/toolbar/open.svg">icons/toolbar/open.svg</file>
+        <file alias="icons/toolbar/openwith.svg">icons/toolbar/openwith.svg</file>
         <file alias="icons/toolbar/page-down.svg">icons/toolbar/page-down.svg</file>
         <file alias="icons/toolbar/page-up.svg">icons/toolbar/page-up.svg</file>
         <file alias="icons/toolbar/prev.svg">icons/toolbar/prev.svg</file>

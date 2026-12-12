@@ -89,6 +89,8 @@ Copy-IfPossible (Join-Path $BuildDir '233View.Thumb.dll') $dist
 Copy-IfPossible (Join-Path $BuildDir 'psd_dump.exe') $dist
 Copy-IfPossible (Join-Path $BuildDir 'pdf_probe.exe') $dist
 Copy-IfPossible (Join-Path $BuildDir 'decoder_probe.exe') $dist
+# MCP 只读服务（V1.1）：AI 客户端 spawn 它，stdio JSON-RPC
+Copy-IfPossible (Join-Path $BuildDir '233View.Mcp.exe') $dist
 
 # offscreen renderer for SVG (the thumbnail DLL spawns it; Qt cannot go into dllhost)
 $render = Join-Path $BuildDir '233Render.exe'

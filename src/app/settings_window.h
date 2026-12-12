@@ -62,6 +62,7 @@ private:
     QWidget* buildFooter();
     QWidget* buildPageGeneral();
     QWidget* buildPageDefault();
+    QWidget* buildPageOpenWith();
     QWidget* buildPageWiki();
     QWidget* buildPageCache();
     QWidget* buildPageKeys();

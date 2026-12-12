@@ -9,6 +9,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QFrame>
@@ -36,6 +37,7 @@
 #include "default_app.h"
 #include "i18n.h"
 #include "log.h"
+#include "open_with.h"
 #include "settings_data.h"
 #include "ui/theme.h"
 #include "ui/tokens.h"
@@ -698,9 +700,9 @@ QWidget* SettingsWindow::buildNav() {
     lay->setContentsMargins(0, dim::space_lg, 0, 0);
     lay->setSpacing(4);
 
-    // 顺序见 docs/08 §1.3：通用 / 默认程序 / 百科 / 缓存 / 快捷键 / 关于
-    static const char* kIds[6] = {"W-2", "W-4", "W-11", "W-3", "W-5", "W-6"};
-    for (int i = 0; i < 6; ++i) {
+    // 顺序见 docs/07 §4.8 / docs/08 §1.3：通用 / 默认程序 / 打开方式 / 百科 / 缓存 / 快捷键 / 关于
+    static const char* kIds[7] = {"W-2", "W-4", "OW-0", "W-11", "W-3", "W-5", "W-6"};
+    for (int i = 0; i < 7; ++i) {
         auto* b = new NavButton(T(kIds[i]), nav);
         b->setObjectName(QStringLiteral("NavItem"));
         b->setFixedHeight(dim::size_settings_nav_item_h);
@@ -762,7 +764,7 @@ QWidget* SettingsWindow::buildFooter() {
 }
 
 void SettingsWindow::setPage(int index) {
-    page_ = qBound(0, index, 5);
+    page_ = qBound(0, index, 6);
     Config& c = Config::Get();
     c.lastPage = page_;
     c.Save();
@@ -787,9 +789,10 @@ void SettingsWindow::setPage(int index) {
     switch (page_) {
         case 0: page = buildPageGeneral(); break;
         case 1: page = buildPageDefault(); break;
-        case 2: page = buildPageWiki(); break;
-        case 3: page = buildPageCache(); break;
-        case 4: page = buildPageKeys(); break;
+        case 2: page = buildPageOpenWith(); break;
+        case 3: page = buildPageWiki(); break;
+        case 4: page = buildPageCache(); break;
+        case 5: page = buildPageKeys(); break;
         default: page = buildPageAbout(); break;
     }
     pageLayout_->addWidget(page);
@@ -1098,6 +1101,89 @@ void SettingsWindow::refreshThumbState() {
 }
 
 // ------------------------------------------------------------- 03 百科
+
+QWidget* SettingsWindow::buildPageOpenWith() {
+    auto* page = new QWidget(this);
+    auto* lay = new QVBoxLayout(page);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(dim::space_lg);
+    lay->addWidget(MakeHeader(page, T("OW-0"), T("OW-0s")));
+    lay->addWidget(MakeNote(page, T("OW-note"), "Caption"));
+
+    QFrame* card = MakeCard(page);
+
+    // 表头：格式 / 当前程序 / 操作
+    auto* head = new QWidget(card);
+    auto* hl = new QHBoxLayout(head);
+    hl->setContentsMargins(0, 0, 0, 0);
+    hl->setSpacing(dim::space_md);
+    auto* h1 = new QLabel(T("OW-fmt"), head);
+    h1->setObjectName(QStringLiteral("FieldLabel"));
+    h1->setFixedWidth(72);
+    hl->addWidget(h1);
+    auto* h2 = new QLabel(T("OW-cur"), head);
+    h2->setObjectName(QStringLiteral("FieldLabel"));
+    hl->addWidget(h2, 1);
+    hl->addSpacing(176);
+    CardLayout(card)->addWidget(head);
+
+    // 每种格式一行：程序名（或"未安装"）+ 更改… / 恢复自动
+    for (const QString& ext : v233::openwith::SupportedExtensions()) {
+        auto* row = new QWidget(card);
+        auto* rl = new QHBoxLayout(row);
+        rl->setContentsMargins(0, 0, 0, 0);
+        rl->setSpacing(dim::space_md);
+
+        auto* extLabel = new QLabel(ext, row);
+        extLabel->setObjectName(QStringLiteral("TableMono"));
+        extLabel->setFixedWidth(72);
+        rl->addWidget(extLabel);
+
+        auto* prog = new QLabel(row);
+        prog->setObjectName(QStringLiteral("TableValue"));
+        prog->setFont(UiFont(dim::font_size_body));
+        const auto ed = v233::openwith::Find(ext);
+        if (ed.exePath.isEmpty()) {
+            prog->setText(T("OW-none"));
+            prog->setStyleSheet(QStringLiteral("color:%1;")
+                                    .arg(ui::C(ui::Current().text_secondary).name()));
+        } else {
+            prog->setText(ed.displayName);
+            prog->setToolTip(ed.exePath);
+        }
+        rl->addWidget(prog, 1);
+
+        auto* change = MakeButton(row, T("OW-change"));
+        change->setMinimumWidth(80);
+        connect(change, &QPushButton::clicked, this, [this, ext] {
+            const QString file = QFileDialog::getOpenFileName(
+                this, T("OW-change"), QString(),
+                QStringLiteral("*.exe"));
+            if (file.isEmpty()) return;
+            v233::openwith::SetUserOverride(ext, file);
+            setPage(page_);  // 重建当前页
+        });
+        rl->addWidget(change);
+
+        auto* autoBtn = MakeButton(row, T("OW-auto"), "flat");
+        autoBtn->setMinimumWidth(80);
+        autoBtn->setEnabled(!v233::openwith::UserOverride(ext).isEmpty());
+        connect(autoBtn, &QPushButton::clicked, this, [this, ext] {
+            v233::openwith::ClearUserOverride(ext);
+            setPage(page_);
+        });
+        rl->addWidget(autoBtn);
+
+        CardLayout(card)->addWidget(row);
+    }
+    lay->addWidget(card);
+
+    auto* redetect = MakeButton(page, T("OW-detect"));
+    connect(redetect, &QPushButton::clicked, this, [this] { setPage(page_); });
+    lay->addWidget(redetect);
+
+    return page;
+}
 
 QWidget* SettingsWindow::buildPageWiki() {
     auto* page = new QWidget(this);

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ic_toolbar_openwith: 用编辑器打开（箭头出框）。
+     24x24 viewBox，内容区 20x20 居中，1.5px stroke，圆头，无填充。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+     fill="none" stroke="currentColor" stroke-width="1.5"
+     stroke-linecap="round" stroke-linejoin="round">
+  <!-- 文档框（右下开口，表示交出去） -->
+  <path d="M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/>
+  <!-- 右上箭头出框 -->
+  <path d="M16 3h5v5"/>
+  <path d="M21 3l-8 8"/>
+</svg>
