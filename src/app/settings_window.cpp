@@ -40,6 +40,7 @@
 #include "i18n.h"
 #include "log.h"
 #include "open_with.h"
+#include "ui/icons.h"
 #include "updater.h"
 #include "settings_data.h"
 #include "ui/theme.h"
@@ -723,6 +724,22 @@ QWidget* SettingsWindow::buildNav() {
     return nav;
 }
 
+// 分区索引：所有 switch 必须用这些常量，不要再写魔法数字——
+// 2026-12-13 加「打开方式」时 buildFooter 的 case 3 没跟着改，
+// 结果缓存页的「恢复本页默认」不生效、百科页点它反而重置了缓存上限。
+namespace {
+enum PageIndex {
+    kPageGeneral = 0,
+    kPageDefault = 1,
+    kPageOpenWith = 2,
+    kPageWiki = 3,
+    kPageCache = 4,
+    kPageKeys = 5,
+    kPageAbout = 6,
+    kPageCount = 7,
+};
+}  // namespace
+
 QWidget* SettingsWindow::buildFooter() {
     footer_ = new Panel(ui::Current().bg_raised, this);
     footer_->setObjectName(QStringLiteral("SettingsFooter"));
@@ -736,14 +753,14 @@ QWidget* SettingsWindow::buildFooter() {
     connect(restore, &QPushButton::clicked, this, [this] {
         Config& c = Config::Get();
         switch (page_) {
-            case 0:
+            case kPageGeneral:
                 c.lang = Lang::Follow;
                 c.theme = ThemeMode::Follow;
                 c.scale = Scale::Follow;
                 i18n::Set(c.lang);
                 ui::SetMode(ui::Mode::System);
                 break;
-            case 3:
+            case kPageCache:
                 c.cacheCapMb = 512;
                 break;
             default:
@@ -767,7 +784,7 @@ QWidget* SettingsWindow::buildFooter() {
 }
 
 void SettingsWindow::setPage(int index) {
-    page_ = qBound(0, index, 6);
+    page_ = qBound(0, index, int(kPageCount) - 1);
     Config& c = Config::Get();
     c.lastPage = page_;
     c.Save();
@@ -790,12 +807,12 @@ void SettingsWindow::setPage(int index) {
 
     QWidget* page = nullptr;
     switch (page_) {
-        case 0: page = buildPageGeneral(); break;
-        case 1: page = buildPageDefault(); break;
-        case 2: page = buildPageOpenWith(); break;
-        case 3: page = buildPageWiki(); break;
-        case 4: page = buildPageCache(); break;
-        case 5: page = buildPageKeys(); break;
+        case kPageGeneral: page = buildPageGeneral(); break;
+        case kPageDefault: page = buildPageDefault(); break;
+        case kPageOpenWith: page = buildPageOpenWith(); break;
+        case kPageWiki: page = buildPageWiki(); break;
+        case kPageCache: page = buildPageCache(); break;
+        case kPageKeys: page = buildPageKeys(); break;
         default: page = buildPageAbout(); break;
     }
     pageLayout_->addWidget(page);
@@ -1544,14 +1561,12 @@ QWidget* SettingsWindow::buildPageAbout() {
     hl->setContentsMargins(0, 0, 0, 0);
     hl->setSpacing(dim::space_lg);
 
-    auto* icon = new QLabel(QStringLiteral("233"), head);
+    // 应用图标：之前这里是个写着 "233" 的圆角方块占位，没有用真正的 app 图标
+    auto* icon = new QLabel(head);
     icon->setFixedSize(52, 52);
     icon->setAlignment(Qt::AlignCenter);
-    icon->setFont(UiFont(16, QFont::DemiBold));
-    icon->setStyleSheet(QStringLiteral("background:%1;color:%2;border-radius:11px;border:1px solid %3;")
-                            .arg(ui::C(ui::Current().bg_raised).name(),
-                                 ui::C(ui::Current().text_primary).name(),
-                                 ui::C(ui::Current().border_strong).name()));
+    icon->setPixmap(v233::ui::AppPixmap(52));
+    icon->setScaledContents(true);
     hl->addWidget(icon);
 
     auto* nameCol = new QVBoxLayout();
@@ -1562,9 +1577,12 @@ QWidget* SettingsWindow::buildPageAbout() {
     name->setFont(UiFont(18, QFont::DemiBold));
     nameCol->addWidget(name);
 
-    QString ver = T("AB-v");
-    ver = ver.replace(QStringLiteral("[1.0.0]"), QStringLiteral(V233_VERSION_STRING));
-    ver = ver.replace(QStringLiteral("[20261211]"), QStringLiteral(V233_BUILD_ID));
+    // 版本号直接格式化，不再依赖文案里的占位符。
+    // 原来靠 replace("[1.0.0]") / replace("[20261211]")，构建号是硬编码在
+    // i18n 文案里的常量，只要 CMake 没重新配置就不会变，用户看到的就是旧构建号。
+    const QString ver = tr("版本 %1（构建 %2）")
+                            .arg(QStringLiteral(V233_VERSION_STRING),
+                                 QStringLiteral(V233_BUILD_ID));
     auto* verLabel = new QLabel(ver, head);
     verLabel->setObjectName(QStringLiteral("AboutVer"));
     verLabel->setFont(UiFont(dim::font_size_caption));

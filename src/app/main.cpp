@@ -1308,7 +1308,12 @@ private:
         filmstrip_->setVisible(!empty);
         if (empty) {
             titleLabel_->setFullText(QStringLiteral("233View"));
-            fileLabel_->clear();
+            // 空状态左下角要有明确文案（Figma 稿），原来这里是清空的，
+            // 状态栏只剩一块空白，看着像坏了。
+            fileLabel_->setObjectName(QStringLiteral("StatusInfo"));
+            fileLabel_->setText(tr("未打开文件"));
+            fileLabel_->style()->unpolish(fileLabel_);
+            fileLabel_->style()->polish(fileLabel_);
             infoLabel_->clear();
             zoomLabel_->clear();
             setWindowTitle(tr("233View"));
