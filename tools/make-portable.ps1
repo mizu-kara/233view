@@ -1,0 +1,73 @@
+# make-portable.ps1 -- stage dist\ into a portable zip with install/uninstall helpers.
+#
+# Output: out\233View-<version>-portable.zip
+# Run tools\build.ps1 first. Keep this file ASCII-only (PowerShell 5.1 ANSI rule,
+# see build.ps1 header).
+#
+# The zip layout is FLAT (no top folder): the user extracts into a folder of their
+# choice, then double-clicks install.bat (optional, for Explorer thumbnails).
+param(
+    [string]$OutDir = ''
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$dist = Join-Path $root 'dist'
+if (-not (Test-Path (Join-Path $dist '233View.exe'))) {
+    throw "dist\233View.exe not found - run tools\build.ps1 first"
+}
+
+# required artifacts sanity check (each missing one degrades a feature silently)
+$required = @('233View.exe', '233View.Thumb.dll', '233Render.exe', 'pdfium.dll',
+              'branding.ini', 'wiki\index.html', 'decoders\v233_decoder_psd.dll')
+foreach ($r in $required) {
+    if (-not (Test-Path (Join-Path $dist $r))) {
+        Write-Output ("WARN missing: " + $r)
+    }
+}
+
+# read version from the generated version.h (single truth)
+$version = '0.0.0'
+$vh = Join-Path $root 'build\gen\v233\version.h'
+if (Test-Path $vh) {
+    $m = Select-String -Path $vh -Pattern 'V233_VERSION_STRING "(.+?)"'
+    if ($m) { $version = $m.Matches[0].Groups[1].Value }
+}
+
+$stage = Join-Path $env:TEMP ("233view-portable-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force -Path $stage | Out-Null
+try {
+    Copy-Item (Join-Path $dist '*') $stage -Recurse -Force
+
+    # helpers shipped inside the zip
+    Copy-Item (Join-Path $root 'tools\register-thumb.ps1') $stage -Force
+    Copy-Item (Join-Path $root 'tools\portable\install.bat') $stage -Force
+    Copy-Item (Join-Path $root 'tools\portable\uninstall.bat') $stage -Force
+
+    if (-not $OutDir) { $OutDir = Join-Path $root 'out' }
+    New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    $zip = Join-Path $OutDir ("233View-" + $version + "-portable.zip")
+    if (Test-Path $zip) { Remove-Item $zip -Force }
+    # Both Compress-Archive (PS 5.1) and .NET Framework ZipFile write '\' entry
+    # separators -- non-Windows extractors then create files literally named
+    # wiki\index.html. Build the archive entry by entry with forced '/' names.
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $fs = [System.IO.File]::Open($zip, [System.IO.FileMode]::Create)
+    $za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        Get-ChildItem $stage -Recurse -File | ForEach-Object {
+            $rel = $_.FullName.Substring($stage.Length + 1).Replace('\', '/')
+            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $za, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally {
+        $za.Dispose()
+        $fs.Dispose()
+    }
+    $mb = [math]::Round((Get-Item $zip).Length / 1MB, 1)
+    $files = (Get-ChildItem $stage -Recurse -File | Measure-Object).Count
+    Write-Output ("portable  : " + $zip + "  (" + $mb + " MB, " + $files + " files, v" + $version + ")")
+} finally {
+    Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+}

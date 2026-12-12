@@ -95,8 +95,27 @@ if (Test-Path $wikiSrc) {
     Write-Output "WARN: wiki\ missing (Settings -> Wiki will show the missing-content state)"
 }
 
-# branding.ini — 分发品牌配置（关于页显示值；分发前手动改，缺文件回退编译默认值）
+# branding.ini - distribution branding (about page values; edit per channel;
+# missing file falls back to compiled defaults). Keep comments ASCII-only in
+# this script: PowerShell 5.1 parses BOM-less UTF-8 as ANSI (see header).
 Copy-IfPossible (Join-Path $root 'resources\branding.ini') $dist
+
+# CRT runtime, app-local deployment: dist must run on machines without VC++ redist.
+# Prefer the toolset-matched Redist folder over System32 (System32 can be newer
+# than the compiler and might mix CRT generations). docs/01 S7.
+$crtRoot = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Redist\MSVC'
+$redistDir = Get-ChildItem $crtRoot -Directory -ErrorAction SilentlyContinue |
+    Where-Object { Test-Path (Join-Path $_.FullName 'x64\Microsoft.VC143.CRT') } |
+    Sort-Object Name -Descending | Select-Object -First 1
+if ($redistDir) {
+    $crtSrc = Join-Path $redistDir.FullName 'x64\Microsoft.VC143.CRT'
+    Get-ChildItem $crtSrc -Filter '*.dll' |
+        Where-Object { $_.Name -notin @('concrt140.dll', 'vccorlib140.dll') } |
+        ForEach-Object { Copy-IfPossible $_.FullName $dist }
+    Write-Output ("crt         : " + $redistDir.Name + " staged (app-local)")
+} else {
+    Write-Output "WARN: VC redist CRT folder not found; dist may not run on clean machines"
+}
 
 # decoder plugins: one DLL per format, loaded at runtime from decoders\
 $decSrc = Join-Path $BuildDir 'decoders'
