@@ -33,15 +33,56 @@ DisableProgramGroupPage=yes
 WizardStyle=modern
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
+; Inno auto-detects the system UI language (LanguageDetectionMethod=uilanguage by
+; default) and picks the matching entry; the first entry is the fallback.
+; Chinese .isl files come from jrsoftware/issrc Files/Languages (unofficial but
+; maintained there) and MUST be UTF-8 WITH BOM -- without BOM Inno parses them as
+; ANSI/936 and every CJK string turns into mojibake (same family as the rc trap).
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "zhcn"; MessagesFile: "languages\ChineseSimplified.isl"
+Name: "zhtw"; MessagesFile: "languages\ChineseTraditional.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
+
+[CustomMessages]
+en.CreateDesktopIcon=Create a &desktop shortcut
+en.AdditionalIcons=Additional icons:
+en.HideTypeOverlay=Hide the system type badge overlay (applies to ALL file types; needs an Explorer restart; the previous value is saved and restored on uninstall)
+en.ExplorerIntegration=Explorer integration:
+en.RegisterThumb=Register thumbnail extension
+en.LaunchApp=Launch 233VIEW
+zhcn.CreateDesktopIcon=创建桌面快捷方式(&D)
+zhcn.AdditionalIcons=附加图标：
+zhcn.HideTypeOverlay=隐藏系统类型角标（对所有文件类型生效；需重启资源管理器；原值会被保存并在卸载时还原）
+zhcn.ExplorerIntegration=资源管理器集成：
+zhcn.RegisterThumb=注册缩略图扩展
+zhcn.LaunchApp=运行 233VIEW
+zhtw.CreateDesktopIcon=建立桌面捷徑(&D)
+zhtw.AdditionalIcons=其他圖示：
+zhtw.HideTypeOverlay=隱藏系統類型角標（對所有檔案類型生效；需重新啟動檔案總管；原值會被儲存並在解除安裝時還原）
+zhtw.ExplorerIntegration=檔案總管整合：
+zhtw.RegisterThumb=註冊縮圖副檔名
+zhtw.LaunchApp=執行 233VIEW
+ja.CreateDesktopIcon=デスクトップにショートカットを作成(&D)
+ja.AdditionalIcons=その他のアイコン:
+ja.HideTypeOverlay=システムの種類バッジを非表示にする（すべてのファイルの種類に適用。エクスプローラーの再起動が必要。元の値は保存され、アンインストール時に復元されます）
+ja.ExplorerIntegration=エクスプローラー統合:
+ja.RegisterThumb=サムネイル拡張を登録
+ja.LaunchApp=233VIEW を起動
+it.CreateDesktopIcon=Crea un collegamento sul &desktop
+it.AdditionalIcons=Icone aggiuntive:
+it.HideTypeOverlay=Nascondi il badge di tipo di sistema (si applica a TUTTI i tipi di file; richiede il riavvio di Esplora file; il valore precedente viene salvato e ripristinato alla disinstallazione)
+it.ExplorerIntegration=Integrazione con Esplora file:
+it.RegisterThumb=Registra l'estensione miniature
+it.LaunchApp=Avvia 233VIEW
 
 [Tasks]
 Name: "desktopicon"; \
-    Description: "Create a &desktop shortcut"; \
-    GroupDescription: "Additional icons:"
+    Description: "{cm:CreateDesktopIcon}"; \
+    GroupDescription: "{cm:AdditionalIcons}"
 Name: "showtypeoverlay"; \
-    Description: "Hide the system type badge overlay (applies to ALL file types; needs an Explorer restart; the previous value is saved and restored on uninstall)"; \
-    GroupDescription: "Explorer integration:"
+    Description: "{cm:HideTypeOverlay}"; \
+    GroupDescription: "{cm:ExplorerIntegration}"
 
 [Files]
 Source: "..\dist\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -51,10 +92,37 @@ Name: "{group}\{#AppName}"; Filename: "{app}\233View.exe"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\233View.exe"; Tasks: desktopicon
 
+[Registry]
+; Thumbnail provider registration. HKCU ONLY -- the installer is user-level
+; (PrivilegesRequired=lowest), and a non-elevated regsvr32 against HKLM fails
+; silently at /s (it did: HKLM stayed empty for every install before 2026-12-12).
+; Declarative keys also let Inno remove them on uninstall, which regsvr32 never did.
+; Keep this list in sync with register-thumb.ps1's $EXTENSIONS.
+Root: HKCU; Subkey: "Software\Classes\CLSID\{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; ValueType: string; ValueName: ""; ValueData: "233View Thumbnail Provider"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\CLSID\{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\233View.Thumb.dll"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\CLSID\{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"
+Root: HKCU; Subkey: "Software\Classes\.psd\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.psb\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.ai\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.pdf\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.eps\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.svg\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.png\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.jpg\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.jpeg\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.gif\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.bmp\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.tif\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.tiff\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.ico\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.heic\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.heif\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.avif\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.jxr\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.wdp\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+
 [Run]
-Filename: "regsvr32.exe"; Parameters: "/s ""{app}\233View.Thumb.dll"""; Flags: runhidden; \
-    Description: "Register thumbnail extension"
-Filename: "{app}\233View.exe"; Description: "Launch 233VIEW"; \
+Filename: "{app}\233View.exe"; Description: "{cm:LaunchApp}"; \
     Flags: postinstall skipifsilent nowait
 
 [UninstallRun]
@@ -63,7 +131,7 @@ Filename: "{app}\233View.exe"; Description: "Launch 233VIEW"; \
 Filename: "powershell.exe"; \
     Parameters: "-NoProfile -Command ""Get-Process dllhost -ErrorAction SilentlyContinue | ForEach-Object {{ try {{ if ($_.Modules | Where-Object ModuleName -like '*View.Thumb*') {{ Stop-Process -Id $_.Id -Force }} }} catch {{}} }}"""; \
     Flags: runhidden; RunOnceId: "KillDllHostSurrogates"
-Filename: "regsvr32.exe"; Parameters: "/u /s ""{app}\233View.Thumb.dll"""; Flags: runhidden; RunOnceId: "UnregThumb"
+; Registration is removed by [Registry]'s uninsdeletekey flags, not regsvr32.
 
 [UninstallDelete]
 ; clean uninstall also removes settings and cache (docs/05 S8 item: clean uninstall)

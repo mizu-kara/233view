@@ -686,28 +686,31 @@ STDAPI DllRegisterServer() {
     wchar_t clsid[64]{};
     StringFromGUID2(CLSID_233Thumb, clsid, 64);
 
-    std::wstring base = L"SOFTWARE\\Classes\\CLSID\\";
+    // HKCU, NOT HKLM — the installer is user-level (zero UAC) and a non-elevated
+    // regsvr32 against HKLM fails silently at /s. Also matches register-thumb.ps1,
+    // so the portable helpers and the installer write the same place.
+    std::wstring base = L"Software\\Classes\\CLSID\\";
     base += clsid;
 
-    LONG rc = SetKeyString(HKEY_LOCAL_MACHINE, base.c_str(), nullptr, kProviderName);
+    LONG rc = SetKeyString(HKEY_CURRENT_USER, base.c_str(), nullptr, kProviderName);
     if (rc != ERROR_SUCCESS) return HRESULT_FROM_WIN32(rc);
 
     std::wstring inproc = base + L"\\InprocServer32";
-    rc = SetKeyString(HKEY_LOCAL_MACHINE, inproc.c_str(), nullptr, dllPath);
+    rc = SetKeyString(HKEY_CURRENT_USER, inproc.c_str(), nullptr, dllPath);
     if (rc != ERROR_SUCCESS) return HRESULT_FROM_WIN32(rc);
-    rc = SetKeyString(HKEY_LOCAL_MACHINE, inproc.c_str(), L"ThreadingModel", L"Apartment");
+    rc = SetKeyString(HKEY_CURRENT_USER, inproc.c_str(), L"ThreadingModel", L"Apartment");
     if (rc != ERROR_SUCCESS) return HRESULT_FROM_WIN32(rc);
 
     for (const auto& ext : RegisteredExtensions()) {
-        std::wstring key = L"SOFTWARE\\Classes\\";
+        std::wstring key = L"Software\\Classes\\";
         key += ext;
         key += L"\\ShellEx\\{e357fccd-a995-4576-b01f-234630154e96}";
-        rc = SetKeyString(HKEY_LOCAL_MACHINE, key.c_str(), nullptr, clsid);
+        rc = SetKeyString(HKEY_CURRENT_USER, key.c_str(), nullptr, clsid);
         if (rc != ERROR_SUCCESS) return HRESULT_FROM_WIN32(rc);
     }
 
-    SetKeyString(HKEY_LOCAL_MACHINE,
-                 L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved",
+    SetKeyString(HKEY_CURRENT_USER,
+                 L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved",
                  clsid, kProviderName);
     return S_OK;
 }
@@ -717,17 +720,17 @@ STDAPI DllUnregisterServer() {
     StringFromGUID2(CLSID_233Thumb, clsid, 64);
 
     for (const auto& ext : RegisteredExtensions()) {
-        std::wstring key = L"SOFTWARE\\Classes\\";
+        std::wstring key = L"Software\\Classes\\";
         key += ext;
         key += L"\\ShellEx\\{e357fccd-a995-4576-b01f-234630154e96}";
-        SHDeleteKeyW(HKEY_LOCAL_MACHINE, key.c_str());
+        SHDeleteKeyW(HKEY_CURRENT_USER, key.c_str());
     }
 
-    std::wstring base = L"SOFTWARE\\Classes\\CLSID\\";
+    std::wstring base = L"Software\\Classes\\CLSID\\";
     base += clsid;
-    SHDeleteKeyW(HKEY_LOCAL_MACHINE, base.c_str());
-    SHDeleteValueW(HKEY_LOCAL_MACHINE,
-                   L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved",
+    SHDeleteKeyW(HKEY_CURRENT_USER, base.c_str());
+    SHDeleteValueW(HKEY_CURRENT_USER,
+                   L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved",
                    clsid);
     return S_OK;
 }
