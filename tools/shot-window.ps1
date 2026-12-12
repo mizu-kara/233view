@@ -1,4 +1,4 @@
-# shot-window.ps1 -- capture one top-level window of a process by title substring
+﻿# shot-window.ps1 -- capture one top-level window of a process by title substring
 #
 # 233View 的设置页是独立顶层窗口，主窗口句柄抓不到它，所以这里用 EnumWindows 找。
 # 用法：

@@ -1,4 +1,4 @@
-# build.ps1 -- one-shot build for 233View
+﻿# build.ps1 -- one-shot build for 233View
 #
 # Two toolchain gotchas baked into this script:
 #   1. VSLANG=1033 is mandatory. CMake cannot parse the localized MSVC /showIncludes
