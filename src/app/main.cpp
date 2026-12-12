@@ -43,7 +43,6 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QTimer>
-#include <QToolBar>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -291,17 +290,15 @@ public:
         if (qEnvironmentVariableIsSet("V233_DUMP_TOOLBAR")) {
             QTimer::singleShot(1200, this, [this] {
                 QString dump;
-                if (auto* bar = qobject_cast<QToolBar*>(toolbar_)) {
-                    for (QAction* act : bar->actions()) {
-                        QWidget* w = bar->widgetForAction(act);
-                        if (!w) { dump += QStringLiteral("NULL  %1\n").arg(act->text()); continue; }
+                if (toolbar_) {
+                    for (QToolButton* w : toolbar_->findChildren<QToolButton*>(Qt::FindDirectChildrenOnly)) {
                         const QRect g(w->mapTo(this, QPoint(0, 0)), w->size());
                         dump += QStringLiteral("%1 btn=%2 vis=%3 rect=%4,%5 %6x%7  text=%8\n")
                                     .arg(w->metaObject()->className())
-                                    .arg(qobject_cast<QAbstractButton*>(w) ? 1 : 0)
+                                    .arg(1)
                                     .arg(w->isVisible() ? 1 : 0)
                                     .arg(g.x()).arg(g.y()).arg(g.width()).arg(g.height())
-                                    .arg(act->text());
+                                    .arg(w->text());
                     }
                 }
                 QGuiApplication::clipboard()->setText(dump);
@@ -792,17 +789,46 @@ private:
     }
 
     void buildToolbar() {
-        auto* bar = addToolBar(tr("工具栏"));
+        auto* bar = new QWidget(this);
         toolbar_ = bar;
         bar->setObjectName(QStringLiteral("MainToolbar"));
-        bar->setMovable(false);
-        bar->setFloatable(false);
-        bar->setIconSize(QSize(dim::size_toolbar_icon, dim::size_toolbar_icon));
+        bar->setAttribute(Qt::WA_StyledBackground);
+        bar->setFixedHeight(dim::size_toolbar_height);
+        setMenuWidget(bar);
+        auto* row = new QHBoxLayout(bar);
+        row->setContentsMargins(dim::size_toolbar_group_gap, 0, dim::size_toolbar_group_gap, 0);
+        row->setSpacing(0);
+
+        const auto addTool = [&](const QString& text) {
+            auto* action = new QAction(text, bar);
+            addAction(action);
+            auto* button = new QToolButton(bar);
+            button->setDefaultAction(action);
+            button->setFixedSize(dim::size_toolbar_button, dim::size_toolbar_button);
+            button->setIconSize(QSize(dim::size_toolbar_icon, dim::size_toolbar_icon));
+            row->addWidget(button, 0, Qt::AlignVCenter);
+            row->addSpacing(dim::size_toolbar_gap);
+            connect(action, &QAction::triggered, this, [action] {
+                const QString key = action->shortcut().toString();
+                v233::log::Action(action->text(),
+                                 key.isEmpty() ? QString() : QStringLiteral("(%1)").arg(key));
+            });
+            return action;
+        };
+        const auto addSeparator = [&] {
+            row->addSpacing(dim::size_toolbar_group_gap - dim::size_toolbar_gap);
+            auto* line = new QWidget(bar);
+            line->setObjectName(QStringLiteral("ToolbarSeparator"));
+            line->setAttribute(Qt::WA_StyledBackground);
+            line->setFixedSize(1, dim::size_toolbar_separator_h);
+            row->addWidget(line, 0, Qt::AlignVCenter);
+            row->addSpacing(dim::size_toolbar_group_gap);
+        };
 
         // 品牌区：App 图标 + 名称
         auto* brand = new QWidget(bar);
         auto* brandLay = new QHBoxLayout(brand);
-        brandLay->setContentsMargins(4, 0, 12, 0);
+        brandLay->setContentsMargins(0, 0, 0, 0);
         brandLay->setSpacing(6);
         appPixmapLabel_ = new QLabel(brand);
         appPixmapLabel_->setFixedSize(24, 24);
@@ -811,86 +837,92 @@ private:
         titleLabel_->setFullText(QStringLiteral("233View"));
         brandLay->addWidget(appPixmapLabel_);
         brandLay->addWidget(titleLabel_);
-        bar->addWidget(brand);
+        brand->setFixedWidth(dim::size_toolbar_brand_w);
+        row->addWidget(brand, 0, Qt::AlignVCenter);
+        row->addSpacing(dim::size_toolbar_group_gap);
 
-        openAct_ = bar->addAction(tr("打开"));
+        openAct_ = addTool(tr("打开"));
         openAct_->setShortcut(QKeySequence::Open);
         openAct_->setToolTip(tr("打开 (Ctrl+O)"));
         connect(openAct_, &QAction::triggered, this, [this] { openFileDialog(); });
 
-        bar->addSeparator();
+        addSeparator();
 
-        fitAct_ = bar->addAction(tr("适应窗口"));
+        fitAct_ = addTool(tr("适应窗口"));
+        fitAct_->setCheckable(true);
         fitAct_->setShortcut(Qt::Key_F);
         fitAct_->setToolTip(tr("适应窗口 (F)"));
-        connect(fitAct_, &QAction::triggered, canvas_, &CanvasWidget::fitToWindow);
+        connect(fitAct_, &QAction::triggered, this, [this] {
+            canvas_->fitToWindow();
+            fitAct_->setChecked(!current_.isEmpty() && canvas_->isFitMode());
+        });
 
-        actualAct_ = bar->addAction(tr("1:1"));
+        actualAct_ = addTool(tr("1:1"));
         actualAct_->setShortcut(Qt::Key_1);
         actualAct_->setToolTip(tr("实际大小 (1)"));
         connect(actualAct_, &QAction::triggered, canvas_, &CanvasWidget::zoomToActual);
 
-        zoomOutAct_ = bar->addAction(tr("缩小"));
+        zoomOutAct_ = addTool(tr("缩小"));
         zoomOutAct_->setShortcut(Qt::Key_Minus);
         zoomOutAct_->setToolTip(tr("缩小 (−)"));
         connect(zoomOutAct_, &QAction::triggered, canvas_, &CanvasWidget::zoomOut);
 
-        zoomInAct_ = bar->addAction(tr("放大"));
+        zoomInAct_ = addTool(tr("放大"));
         zoomInAct_->setShortcut(Qt::Key_Plus);
         zoomInAct_->setToolTip(tr("放大 (+)"));
         connect(zoomInAct_, &QAction::triggered, canvas_, &CanvasWidget::zoomIn);
 
-        rotateAct_ = bar->addAction(tr("旋转"));
+        rotateAct_ = addTool(tr("旋转"));
         rotateAct_->setShortcut(Qt::Key_R);
         rotateAct_->setToolTip(tr("旋转 90° (R)"));
         connect(rotateAct_, &QAction::triggered, this, [this] { canvas_->rotateBy(90); });
 
-        fullAct_ = bar->addAction(tr("全屏"));
+        fullAct_ = addTool(tr("全屏"));
         fullAct_->setShortcut(Qt::Key_F11);
         fullAct_->setToolTip(tr("全屏 (F11)"));
         connect(fullAct_, &QAction::triggered, this, [this] {
             isFullScreen() ? showNormal() : showFullScreen();
         });
 
-        bar->addSeparator();
+        addSeparator();
 
-        prevAct_ = bar->addAction(tr("上一张"));
+        prevAct_ = addTool(tr("上一张"));
         prevAct_->setShortcut(Qt::Key_Left);
         prevAct_->setToolTip(tr("上一张 (←)"));
         connect(prevAct_, &QAction::triggered, this, [this] { step(-1); });
 
-        nextAct_ = bar->addAction(tr("下一张"));
+        nextAct_ = addTool(tr("下一张"));
         nextAct_->setShortcut(Qt::Key_Right);
         nextAct_->setToolTip(tr("下一张 (→)"));
         connect(nextAct_, &QAction::triggered, this, [this] { step(1); });
 
-        bar->addSeparator();
+        addSeparator();
 
-        pageUpAct_ = bar->addAction(tr("上一页"));
+        pageUpAct_ = addTool(tr("上一页"));
         pageUpAct_->setShortcut(QKeySequence(Qt::Key_PageUp));
         pageUpAct_->setToolTip(tr("上一页 (PgUp)"));
         connect(pageUpAct_, &QAction::triggered, this, [this] { stepPage(-1); });
 
-        pageDownAct_ = bar->addAction(tr("下一页"));
+        pageDownAct_ = addTool(tr("下一页"));
         pageDownAct_->setShortcut(QKeySequence(Qt::Key_PageDown));
         pageDownAct_->setToolTip(tr("下一页 (PgDn)"));
         connect(pageDownAct_, &QAction::triggered, this, [this] { stepPage(1); });
 
-        artboardsAct_ = bar->addAction(tr("全部画板"));
+        artboardsAct_ = addTool(tr("全部画板"));
         artboardsAct_->setShortcut(QKeySequence(Qt::Key_0));
         artboardsAct_->setToolTip(tr("全部画板 (0)"));
         connect(artboardsAct_, &QAction::triggered, this, [this] { showAllArtboards(); });
 
-        bar->addSeparator();
+        addSeparator();
 
         // 侧栏开关不做 checkable：设计稿里它没有常驻高亮，
         // 而且 checkable 会引入 Qt 原生选中态的配色，和设计不一致。
-        sidebarAct_ = bar->addAction(tr("侧栏"));
+        sidebarAct_ = addTool(tr("侧栏"));
         sidebarAct_->setShortcut(QKeySequence(Qt::Key_Tab));
         sidebarAct_->setToolTip(tr("显示/隐藏侧栏 (Tab)"));
         connect(sidebarAct_, &QAction::triggered, this, [this] { toggleSidebar(); });
 
-        settingsAct_ = bar->addAction(tr("设置"));
+        settingsAct_ = addTool(tr("设置"));
         settingsAct_->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
         settingsAct_->setToolTip(tr("设置 (Ctrl+,)"));
         connect(settingsAct_, &QAction::triggered, this, [this] { showSettings(); });
@@ -904,38 +936,8 @@ private:
         connect(openWithAct_, &QAction::triggered, this, [this] { openWithEditor(); });
 
         // 把功能区推到左边，窗口按钮贴右
-        auto* spacer = new QWidget(bar);
-        spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        bar->addWidget(spacer);
-        bar->addWidget(buildCaptionButtons(bar));
-
-        // 按钮尺寸写死 32×32、图标 20×20 居中：
-        // 让 QToolBar 自己排会把按钮压扁，图标比例就跟着变形，所以每颗都定死。
-        // 注意不要开 autoRaise：那会让原生样式接管 checked 态，
-        // 用 QPalette::Highlight（accent 蓝）画底，看着像被高亮选中。
-        const int btn = dim::size_toolbar_button;
-        const int icon = dim::size_toolbar_icon;
-        for (QAction* act : bar->actions()) {
-            if (act->isSeparator()) continue;
-            QWidget* w = bar->widgetForAction(act);
-            if (auto* tb = qobject_cast<QToolButton*>(w)) {
-                tb->setFixedSize(btn, btn);
-                tb->setIconSize(QSize(icon, icon));
-                tb->setAutoRaise(false);
-            }
-        }
-
-        // 所有动作统一挂日志：以后新增按钮自动带上，不用逐个加。
-        // 用 action->triggered 而不是在每个 handler 里手写，避免漏加。
-        for (QAction* act : bar->actions()) {
-            if (act->isSeparator()) continue;
-            connect(act, &QAction::triggered, this, [act] {
-                const QString name = act->text().isEmpty() ? QStringLiteral("(无标题)")
-                                                           : act->text();
-                const QString key = act->shortcut().toString();
-                v233::log::Action(name, key.isEmpty() ? QString() : QStringLiteral("(%1)").arg(key));
-            });
-        }
+        row->addStretch(1);
+        row->addWidget(buildCaptionButtons(bar), 0, Qt::AlignVCenter);
     }
 
 
@@ -945,7 +947,6 @@ class FileNameLabel : public QWidget {
 public:
     explicit FileNameLabel(QWidget* parent) : QWidget(parent) {
         setAttribute(Qt::WA_TransparentForMouseEvents, false);
-        setFixedWidth(200);
         setCursor(Qt::ArrowCursor);
         scroll_.setInterval(40);
         connect(&scroll_, &QTimer::timeout, this, [this] {
@@ -965,7 +966,7 @@ public:
         update();
     }
 
-    QSize sizeHint() const override { return QSize(200, fontMetrics().height() + 4); }
+    QSize sizeHint() const override { return QSize(0, fontMetrics().height() + 4); }
 
 protected:
     void enterEvent(QEnterEvent*) override {
@@ -1019,7 +1020,7 @@ private:
         captionBar_ = box;
         box->setObjectName(QStringLiteral("CaptionBar"));
         auto* lay = new QHBoxLayout(box);
-        lay->setContentsMargins(6, 0, 0, 0);
+        lay->setContentsMargins(0, 0, 0, 0);
         lay->setSpacing(2);
 
         const int w = 40;
@@ -1148,8 +1149,7 @@ private:
 
         // 工具栏当标题栏：可拖动、双击最大化、右键出系统菜单。
         // 但**落点只要在按钮上就必须还给客户端**，否则点击会被当成拖窗口，
-        // 所有工具栏按钮都会失灵。这里逐个比对按钮矩形，不依赖 childAt
-        // （childAt 在 QToolBar 上不可靠，实测前一段全被判成标题栏）。
+        // 所有工具栏按钮都会失灵。这里逐个比对按钮矩形。
         if (y < dim::size_toolbar_height) {
             if (HitInteractive(x, y)) return QMainWindow::nativeEvent(type, msg, result);
             *result = HTCAPTION;
@@ -1170,12 +1170,9 @@ private:
             // 窗口按钮是 captionBar_ 的子控件，但它整块都属于客户端
             return true;
         }
-        if (auto* bar = qobject_cast<QToolBar*>(toolbar_)) {
-            for (QAction* act : bar->actions()) {
-                QWidget* w = bar->widgetForAction(act);
-                if (!w) continue;
-                // 只有按钮才算交互；品牌区、弹簧留给拖动
-                if (qobject_cast<QAbstractButton*>(w) && covers(w)) return true;
+        if (toolbar_) {
+            for (QToolButton* button : toolbar_->findChildren<QToolButton*>(Qt::FindDirectChildrenOnly)) {
+                if (covers(button)) return true;
             }
         }
         return false;
@@ -1291,6 +1288,7 @@ private:
         statusBar()->addPermanentWidget(zoomLabel_);
 
         connect(canvas_, &CanvasWidget::scaleChanged, this, [this](double s) {
+            fitAct_->setChecked(!current_.isEmpty() && canvas_->isFitMode());
             const int pct = qRound(s * 100.0);
             zoomLabel_->setText(QStringLiteral("%1%").arg(pct));
             // 按整数百分比去重：滚轮连续缩放不会刷满日志

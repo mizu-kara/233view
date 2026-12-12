@@ -1,4 +1,4 @@
-# shot-explorer.ps1 -- open a folder in Explorer, switch to extra-large icons, capture the window
+﻿# shot-explorer.ps1 -- open a folder in Explorer, switch to extra-large icons, capture the window
 param(
     [Parameter(Mandatory = $true)][string]$Folder,
     [Parameter(Mandatory = $true)][string]$OutPath,

@@ -1,4 +1,4 @@
-; 233view.iss -- Inno Setup script for the 233VIEW installer.
+﻿; 233view.iss -- Inno Setup script for the 233VIEW installer.
 ; User-level install ({localappdata}\Programs), zero UAC (PrivilegesRequired=lowest).
 ; Keep this file PURE ASCII: Inno reads non-UTF8-BOM .iss as ANSI, and the rc/GBk
 ; newline-swallowing family of traps applies to text parsing everywhere.

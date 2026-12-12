@@ -73,46 +73,38 @@ QString StyleSheet() {
     const int rControl = dim::radius_control;
     const int rPanel = dim::radius_panel;
     const int rDialog = dim::radius_dialog;
-    const int tbH = dim::size_toolbar_height;
-    const int tbBtn = dim::size_toolbar_button;
-    const int tbGap = dim::size_toolbar_gap;
     const int sbH = dim::size_statusbar_height;
     const int sidePad = dim::size_sidebar_padding;
 
     return QStringLiteral(R"QSS(
 QWidget {
     background: transparent;
-    color: %TEXT%;
+    color: %TEXT_PRIMARY%;
     font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI";
     font-size: %BODY%px;
 }
 QMainWindow, QDialog { background: %BG_BASE%; }
 
 /* ---------------- toolbar ---------------- */
-QToolBar {
+#MainToolbar {
     background: %BG_RAISED%;
-    border: none;
-    border-bottom: 1px solid %BORDER_SUBTLE%;
-    padding: 0 %GAP%px;
-    spacing: %GAP%px;
-    min-height: %TBH%px;
-    max-height: %TBH%px;
 }
-QToolBar::separator {
-    background: %BORDER_SUBTLE%;
-    width: 1px;
-    margin: 12px %GAP%px;
+#ToolbarSeparator {
+    background: %BORDER_TOOLBAR%;
 }
 QToolButton {
     background: transparent;
     border: none;
     border-radius: %R_CONTROL%px;
     padding: 0;
-    min-width: %TBBTN%px;
-    max-width: %TBBTN%px;
-    min-height: %TBBTN%px;
-    max-height: %TBBTN%px;
 }
+#MainToolbar QToolButton {
+    background: %BG_RAISED%;
+}
+#MainToolbar QToolButton:hover { background: %BG_HOVER%; }
+#MainToolbar QToolButton:checked { background: %BG_ACTIVE%; }
+#MainToolbar QToolButton:checked:hover { background: %BG_HOVER%; }
+#MainToolbar QToolButton:pressed { background: %BG_ACTIVE%; }
 QToolButton:hover { background: %BG_HOVER%; }
 QToolButton:pressed { background: %BG_ACTIVE%; }
 /* 选中态用中性色：侧栏开着并不代表"当前是某个模式"，
@@ -122,24 +114,24 @@ QToolButton:checked:hover { background: %BG_HOVER%; }
 QToolButton:disabled { color: %TEXT_TERTIARY%; }
 
 /* 窗口按钮（最小化/最大化/关闭）：比工具按钮更紧凑，关闭态悬停用危险色 */
-#CaptionButton {
+#MainToolbar #CaptionButton {
     background: transparent;
     border: none;
     color: %TEXT_SECONDARY%;
     font-size: 12px;
     padding: 0;
 }
-#CaptionButton:hover { background: %BG_HOVER%; }
-#CaptionButton:pressed { background: %BG_ACTIVE%; }
-#CloseButton {
+#MainToolbar #CaptionButton:hover { background: %BG_HOVER%; }
+#MainToolbar #CaptionButton:pressed { background: %BG_ACTIVE%; }
+#MainToolbar #CloseButton {
     background: transparent;
     border: none;
     color: %TEXT_SECONDARY%;
     font-size: 13px;
     padding: 0;
 }
-#CloseButton:hover { background: %DANGER%; color: #FFFFFF; }
-#CloseButton:pressed { background: %DANGER%; color: #FFFFFF; }
+#MainToolbar #CloseButton:hover { background: %DANGER%; color: #FFFFFF; }
+#MainToolbar #CloseButton:pressed { background: %DANGER%; color: #FFFFFF; }
 #CaptionBar { background: transparent; }
 
 /* ---------------- canvas ---------------- */
@@ -231,6 +223,7 @@ QToolTip {
         .replace(QStringLiteral("%BG_ACTIVE%"), bgActive)
         .replace(QStringLiteral("%BG_CANVAS%"), Hex(t.bg_canvas))
         .replace(QStringLiteral("%BORDER_SUBTLE%"), borderSubtle)
+        .replace(QStringLiteral("%BORDER_TOOLBAR%"), Hex(t.border_toolbar))
         .replace(QStringLiteral("%BORDER_STRONG%"), borderStrong)
         .replace(QStringLiteral("%TEXT_PRIMARY%"), textPrimary)
         .replace(QStringLiteral("%TEXT_SECONDARY%"), textSecondary)
@@ -242,9 +235,6 @@ QToolTip {
         .replace(QStringLiteral("%R_CONTROL%"), QString::number(rControl))
         .replace(QStringLiteral("%R_PANEL%"), QString::number(rPanel))
         .replace(QStringLiteral("%R_DIALOG%"), QString::number(rDialog))
-        .replace(QStringLiteral("%TBH%"), QString::number(tbH))
-        .replace(QStringLiteral("%TBBTN%"), QString::number(tbBtn))
-        .replace(QStringLiteral("%GAP%"), QString::number(tbGap))
         .replace(QStringLiteral("%SBH%"), QString::number(sbH))
         .replace(QStringLiteral("%PAD%"), QString::number(sidePad))
         .replace(QStringLiteral("%CAPTION%"), QString::number(dim::font_size_caption))
@@ -334,6 +324,13 @@ QPushButton:focus { border: 2px solid %BORDER_FOCUS%; }
 QPushButton[kind="primary"] { background: %ACCENT%; border-color: %ACCENT%; color: #FFFFFF; font-weight: 600; }
 QPushButton[kind="primary"]:hover { background: %ACCENT_HOVER%; border-color: %ACCENT_HOVER%; }
 QPushButton[kind="primary"]:disabled { background: %BG_ACTIVE%; border-color: %BG_ACTIVE%; color: %TEXT_TERTIARY%; }
+#SettingsCloseButton {
+    background: %ACCENT%; border: 1px solid %ACCENT%; color: %ON_ACCENT%;
+    font-weight: 600; padding: 0;
+    min-width: %CLOSE_W%px; min-height: %CLOSE_H%px; max-height: %CLOSE_H%px;
+}
+#SettingsCloseButton:hover, #SettingsCloseButton:pressed { background: %ACCENT_HOVER%; }
+#SettingsCloseButton:focus { border-color: %TEXT_PRIMARY%; }
 QPushButton[kind="danger"] { color: %DANGER%; }
 QPushButton[kind="flat"] { border: none; min-width: 0; padding: 0 6px; color: %ACCENT%; }
 QPushButton[kind="flat"]:hover { background: %BG_HOVER%; }
@@ -357,6 +354,9 @@ QComboBox QAbstractItemView {
         .replace(QStringLiteral("%TEXT_TERTIARY%"), Hex(t.text_tertiary))
         .replace(QStringLiteral("%ACCENT%"), Hex(t.accent_base))
         .replace(QStringLiteral("%ACCENT_HOVER%"), Hex(t.accent_hover))
+        .replace(QStringLiteral("%ON_ACCENT%"), Hex(t.text_on_accent))
+        .replace(QStringLiteral("%CLOSE_W%"), QString::number(dim::size_settings_btn_min_w - 2))
+        .replace(QStringLiteral("%CLOSE_H%"), QString::number(dim::size_control_height - 2))
         .replace(QStringLiteral("%ACCENT_SUBTLE%"), Hex(t.accent_subtle))
         .replace(QStringLiteral("%WARN%"), Hex(t.state_warn))
         .replace(QStringLiteral("%DANGER%"), Hex(t.state_danger))

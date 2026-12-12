@@ -1,4 +1,4 @@
-# verify-thumb.ps1 — 验证资源管理器能否为指定文件生成缩略图
+﻿# verify-thumb.ps1 — 验证资源管理器能否为指定文件生成缩略图
 # 用法: .\verify-thumb.ps1 -Path C:\path\to\file.psd [-Save out.png]
 param(
     [Parameter(Mandatory = $true)][string]$Path,

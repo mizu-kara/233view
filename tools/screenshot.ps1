@@ -1,4 +1,4 @@
-# screenshot.ps1 -- capture a window's own content via PrintWindow (z-order independent)
+﻿# screenshot.ps1 -- capture a window's own content via PrintWindow (z-order independent)
 param(
     [Parameter(Mandatory = $true)][string]$OutPath,
     [string]$ProcessName = '233View',
