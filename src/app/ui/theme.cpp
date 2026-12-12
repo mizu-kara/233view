@@ -175,7 +175,7 @@ QToolButton:disabled { color: %TEXT_TERTIARY%; }
 #StripItem:hover { background: %BG_HOVER%; }
 #StripItemCurrent {
     background: %BG_ACTIVE%;
-    border: 2px solid %ACCENT%;
+    border: 2px solid %BORDER_FOCUS%;
     border-radius: %R_CONTROL%px;
 }
 #StripName { color: %TEXT_SECONDARY%; font-size: %CAPTION%px; }
@@ -264,7 +264,7 @@ QDialog#SettingsWindow, QWidget#SettingsRoot { background: %BG_BASE%; }
     font-size: %BODY_LG%px; color: %TEXT_SECONDARY%; min-height: %NAV_ITEM%px; max-height: %NAV_ITEM%px;
 }
 #NavItem:hover { background: %BG_HOVER%; color: %TEXT_PRIMARY%; }
-#NavItem:checked { background: %ACCENT_SUBTLE%; color: %ACCENT%; font-weight: 600; }
+#NavItem:checked { background: %ACCENT%; color: %ON_ACCENT%; font-weight: 600; }
 #VersionLabel { color: %TEXT_TERTIARY%; font-size: %CAPTION%px;
                 font-family: "Cascadia Mono", Consolas, monospace; }
 #SettingsFooter { background: %BG_RAISED%; border-top: 1px solid %BORDER_SUBTLE%; }
@@ -293,7 +293,7 @@ QDialog#SettingsWindow, QWidget#SettingsRoot { background: %BG_BASE%; }
 #FormatRow:hover { background: %BG_HOVER%; }
 #FormatName { font-size: %BODY_LG%px; font-weight: 600; color: %TEXT_PRIMARY%; }
 #FormatUse  { font-size: %CAPTION%px; color: %TEXT_SECONDARY%; }
-#Link { color: %ACCENT%; font-size: %CAPTION%px; }
+#Link { color: %TEXT_ACCENT%; font-size: %CAPTION%px; }
 #TableHeader { font-size: %CAPTION%px; font-weight: 600; color: %TEXT_SECONDARY%; }
 #TableValue  { font-size: %BODY%px; color: %TEXT_PRIMARY%; }
 #TableMono   { font-family: "Cascadia Mono", Consolas, monospace; font-size: %CAPTION%px; color: %TEXT_PRIMARY%; }
@@ -321,8 +321,9 @@ QPushButton:hover { background: %BG_HOVER%; }
 QPushButton:pressed { background: %BG_ACTIVE%; }
 QPushButton:disabled { color: %TEXT_TERTIARY%; border-color: %BORDER_SUBTLE%; }
 QPushButton:focus { border: 2px solid %BORDER_FOCUS%; }
-QPushButton[kind="primary"] { background: %ACCENT%; border-color: %ACCENT%; color: #FFFFFF; font-weight: 600; }
-QPushButton[kind="primary"]:hover { background: %ACCENT_HOVER%; border-color: %ACCENT_HOVER%; }
+QPushButton[kind="primary"] { background: %ACCENT%; border-color: %ACCENT%; color: %ON_ACCENT%; font-weight: 600; }
+QPushButton[kind="primary"]:hover, QPushButton[kind="primary"]:pressed { background: %ACCENT_HOVER%; border-color: %ACCENT_HOVER%; }
+QPushButton[kind="primary"]:focus { border-color: %ON_ACCENT%; }
 QPushButton[kind="primary"]:disabled { background: %BG_ACTIVE%; border-color: %BG_ACTIVE%; color: %TEXT_TERTIARY%; }
 #SettingsCloseButton {
     background: %ACCENT%; border: 1px solid %ACCENT%; color: %ON_ACCENT%;
@@ -332,13 +333,13 @@ QPushButton[kind="primary"]:disabled { background: %BG_ACTIVE%; border-color: %B
 #SettingsCloseButton:hover, #SettingsCloseButton:pressed { background: %ACCENT_HOVER%; }
 #SettingsCloseButton:focus { border-color: %TEXT_PRIMARY%; }
 QPushButton[kind="danger"] { color: %DANGER%; }
-QPushButton[kind="flat"] { border: none; min-width: 0; padding: 0 6px; color: %ACCENT%; }
+QPushButton[kind="flat"] { border: none; min-width: 0; padding: 0 6px; color: %TEXT_ACCENT%; }
 QPushButton[kind="flat"]:hover { background: %BG_HOVER%; }
 
 QComboBox QAbstractItemView {
     background: %BG_RAISED%; border: 1px solid %BORDER_STRONG%; border-radius: %R_PANEL%px;
     padding: 4px; outline: none; color: %TEXT_PRIMARY%; font-size: %BODY%px;
-    selection-background-color: %BG_HOVER%; selection-color: %TEXT_PRIMARY%;
+    selection-background-color: %ACCENT%; selection-color: %ON_ACCENT%;
 }
 )QSS")
         .replace(QStringLiteral("%BG_BASE%"), Hex(t.bg_base))
@@ -355,6 +356,7 @@ QComboBox QAbstractItemView {
         .replace(QStringLiteral("%ACCENT%"), Hex(t.accent_base))
         .replace(QStringLiteral("%ACCENT_HOVER%"), Hex(t.accent_hover))
         .replace(QStringLiteral("%ON_ACCENT%"), Hex(t.text_on_accent))
+        .replace(QStringLiteral("%TEXT_ACCENT%"), Hex(t.text_accent))
         .replace(QStringLiteral("%CLOSE_W%"), QString::number(dim::size_settings_btn_min_w - 2))
         .replace(QStringLiteral("%CLOSE_H%"), QString::number(dim::size_control_height - 2))
         .replace(QStringLiteral("%ACCENT_SUBTLE%"), Hex(t.accent_subtle))
@@ -385,7 +387,7 @@ void Apply(QApplication& app) {
     p.setColor(QPalette::Button, C(t.bg_raised));
     p.setColor(QPalette::ButtonText, C(t.text_primary));
     p.setColor(QPalette::Highlight, C(t.accent_base));
-    p.setColor(QPalette::HighlightedText, C(t.bg_base));
+    p.setColor(QPalette::HighlightedText, C(t.text_on_accent));
     p.setColor(QPalette::ToolTipBase, C(t.bg_raised));
     p.setColor(QPalette::ToolTipText, C(t.text_primary));
     app.setPalette(p);

@@ -171,8 +171,8 @@ protected:
         QColor fg = ui::C(th.text_secondary);
         int weight = QFont::Normal;
         if (isChecked()) {
-            bg = ui::C(th.accent_subtle);
-            fg = ui::C(th.accent_base);
+            bg = ui::C(th.accent_base);
+            fg = ui::C(th.text_on_accent);
             weight = QFont::DemiBold;
         } else if (underMouse()) {
             bg = ui::C(th.bg_hover);
@@ -190,7 +190,7 @@ protected:
                    fontMetrics().elidedText(text_, Qt::ElideRight, width() - 48));
 
         if (hasFocus()) {
-            p.setPen(QPen(ui::C(th.border_focus), 2));
+            p.setPen(QPen(ui::C(isChecked() ? th.text_on_accent : th.border_focus), 2));
             p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), dim::radius_control,
                               dim::radius_control);
@@ -292,12 +292,15 @@ protected:
             p.restore();
 
             p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(sel ? ui::C(t.accent_base) : ui::C(t.border_strong), sel ? 2.0 : 1.0));
+            // 选中边框用 border/focus 而不是 accent/base：浅色主题下
+            // accent 的亮黄当线条只有 1.2:1，等于看不见；border/focus 在
+            // 浅色下是深金（4.43:1）、深色下是亮黄（12.79:1）
+            p.setPen(QPen(sel ? ui::C(t.border_focus) : ui::C(t.border_strong), sel ? 2.0 : 1.0));
             p.drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), dim::radius_panel,
                               dim::radius_panel);
 
             p.setFont(UiFont(dim::font_size_caption, sel ? QFont::DemiBold : QFont::Normal));
-            p.setPen(sel ? ui::C(t.accent_base) : ui::C(t.text_secondary));
+            p.setPen(sel ? ui::C(t.text_accent) : ui::C(t.text_secondary));
             p.drawText(QRectF(box.left(), 66, box.width(), 16), Qt::AlignHCenter | Qt::AlignTop,
                        labels[i]);
         }

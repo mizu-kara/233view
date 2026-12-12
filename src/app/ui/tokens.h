@@ -28,6 +28,7 @@ struct Theme {
     uint32_t accent_base;
     uint32_t accent_hover;
     uint32_t text_on_accent;
+    uint32_t text_accent;
     uint32_t accent_subtle;
     uint32_t state_warn;
     uint32_t state_danger;
@@ -48,14 +49,15 @@ inline constexpr Theme kDark = {
     0xFF2E2E34u,
     0xFF35353Au,
     0xFF3E3E46u,
-    0xFF4FA8F0u,
+    0xFFFFE209u,
     0xFFE8E8EAu,
     0xFFA0A0A8u,
     0xFF6A6A72u,
-    0xFF4FA8F0u,
-    0xFF6BB8F6u,
-    0xFF1C1C1Eu,
-    0xFF1B2E3Fu,
+    0xFFFFE209u,
+    0xFFF7EE13u,
+    0xFF000000u,
+    0xFFFFE209u,
+    0xFF39320Fu,
     0xFFF2C14Eu,
     0xFFFF6B6Bu,
     0xFF4FC48Au,
@@ -75,14 +77,15 @@ inline constexpr Theme kLight = {
     0xFFE4E4E8u,
     0xFFDADAE0u,
     0xFFC8C8CEu,
-    0xFF0B63B0u,
+    0xFF8A6F00u,
     0xFF1C1C1Eu,
     0xFF5A5A62u,
     0xFF8E8E96u,
-    0xFF0B63B0u,
-    0xFF095095u,
-    0xFFFFFFFFu,
-    0xFFE3EEF9u,
+    0xFFFFE209u,
+    0xFFF7EE13u,
+    0xFF000000u,
+    0xFF6E5900u,
+    0xFFFFF6C2u,
     0xFF8A5B00u,
     0xFFB3261Eu,
     0xFF1E7A4Du,

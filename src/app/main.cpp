@@ -185,10 +185,12 @@ public:
             return;
         }
         const v233::ui::Theme& t = v233::ui::Current();
+        // 同 theme.cpp：#StripItemCurrent 的边框要用 border/focus
+        // （浅色主题下 accent 亮黄作线条看不见）
         setStyleSheet(QStringLiteral("#StripItemCurrent{background:%1;border:2px solid %2;"
                                      "border-radius:%3px;}")
                           .arg(v233::ui::C(t.bg_active).name())
-                          .arg(v233::ui::C(t.accent_base).name())
+                          .arg(v233::ui::C(t.border_focus).name())
                           .arg(dim::radius_control));
     }
 
