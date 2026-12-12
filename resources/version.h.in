@@ -14,8 +14,8 @@
 
 // 作者按 OUTMAN_年份 写；跨年发版只改 CMakeLists 的 set(V233_*) 一处
 // （这些值由 configure_file 替换，并与 version.rc 共享 —— docs/13 §1）
+// 2026-12-12：V233_AUTHOR_EMAIL 已移除（关于页不再显示邮箱，公开仓库不留个人信息）
 #define V233_AUTHOR         "@V233_AUTHOR@"
-#define V233_AUTHOR_EMAIL   "@V233_AUTHOR_EMAIL@"
 #define V233_COPYRIGHT      "\u00A9 @V233_COPYRIGHT_YEAR@ @V233_AUTHOR@"
 #define V233_PRODUCT_NAME   "@V233_PRODUCT_NAME@"
 #define V233_APP_NAME       "@V233_APP_NAME@"

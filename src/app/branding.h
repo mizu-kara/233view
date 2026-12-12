@@ -20,9 +20,10 @@ struct Info {
     // [about] —— 空值 = 用编译默认
     QString productName;   // 界面显示名（默认 "233VIEW"）
     QString author;        // 作者（默认 OUTMAN_2026）
-    QString email;         // 邮箱（默认 mizukinokara@gmail.com）
+    QString email;         // 预留：关于页 2026-12-12 起不再显示邮箱；键保留不展示
     QString copyright;     // 版权一行（默认 © 年份 作者）
     QString licenseLine;   // 自有代码授权说明；空 = 关于页显示默认 MIT
+    QString releasesUrl;   // 「获取新版本」按钮打开的地址（默认 GitHub Releases latest）
     QString homepage;      // 预留：V1.2 更新方案落地后进 UI
     QString feedback;      // 预留：同上
     QString footnote;      // 关于页页脚附加行；空 = 不附加

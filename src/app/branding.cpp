@@ -41,8 +41,8 @@ const Info& Get() {
     // 编译默认（version.h 由 CMake configure_file 生成）
     g_info.productName = QStringLiteral(V233_PRODUCT_NAME);
     g_info.author      = QStringLiteral(V233_AUTHOR);
-    g_info.email       = QStringLiteral(V233_AUTHOR_EMAIL);
     g_info.copyright   = QString::fromUtf8(V233_COPYRIGHT);
+    g_info.releasesUrl = QStringLiteral("https://github.com/mizu-kara/233view/releases/latest");
     g_info.updateChannel = QStringLiteral("stable");
 
     const QString path =
@@ -65,6 +65,8 @@ const Info& Get() {
         overridden << QStringLiteral("author");
     if (Apply(s, QStringLiteral("about/email"), g_info.email))
         overridden << QStringLiteral("email");
+    if (Apply(s, QStringLiteral("about/releases_url"), g_info.releasesUrl))
+        overridden << QStringLiteral("releases_url");
     if (Apply(s, QStringLiteral("about/copyright"), g_info.copyright))
         overridden << QStringLiteral("copyright");
     if (Apply(s, QStringLiteral("about/license_line"), g_info.licenseLine))

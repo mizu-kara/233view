@@ -163,7 +163,6 @@ if(V233_BUILD_APP)
         # 产出 version.h（关于页与日志）与 version.rc（exe 属性 VERSIONINFO）。
         string(TIMESTAMP V233_BUILD_ID "%Y%m%d")
         set(V233_AUTHOR         "OUTMAN_2026")
-        set(V233_AUTHOR_EMAIL   "mizukinokara@gmail.com")
         set(V233_COPYRIGHT_YEAR "2026")
         set(V233_PRODUCT_NAME   "233VIEW")
         set(V233_APP_NAME       "233View")

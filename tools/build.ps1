@@ -99,6 +99,8 @@ if (Test-Path $wikiSrc) {
 # missing file falls back to compiled defaults). Keep comments ASCII-only in
 # this script: PowerShell 5.1 parses BOM-less UTF-8 as ANSI (see header).
 Copy-IfPossible (Join-Path $root 'resources\branding.ini') $dist
+# CHANGELOG.md - opened by About page "View changelog"
+Copy-IfPossible (Join-Path $root 'CHANGELOG.md') $dist
 
 # CRT runtime, app-local deployment: dist must run on machines without VC++ redist.
 # Prefer the toolset-matched Redist folder over System32 (System32 can be newer

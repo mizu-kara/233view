@@ -501,7 +501,7 @@
         <div class="kv"><div class="k" data-i18n="about.author">作者</div><div class="v">OUTMAN_2026</div></div>
         <div class="kv">
           <div class="k" data-i18n="about.mail">邮箱</div>
-          <div class="v"><a href="mailto:mizukinokara@gmail.com">mizukinokara@gmail.com</a></div>
+          <div class="v"><a href="mailto:email-withheld@example.com">email-withheld@example.com</a></div>
           <div><button class="btn" id="copyMail" data-i18n="about.copy">复制</button></div>
         </div>
         <div class="kv"><div class="k" data-i18n="about.right">版权</div><div class="v">© 2026 OUTMAN_2026</div></div>
@@ -685,7 +685,7 @@ document.getElementById('langSelect').addEventListener('change', e => {
 /* ---------- 复制反馈 ---------- */
 document.getElementById('copyMail').addEventListener('click', e => {
   const btn = e.currentTarget;
-  navigator.clipboard?.writeText('mizukinokara@gmail.com');
+  navigator.clipboard?.writeText('email-withheld@example.com');
   btn.textContent = (I18N[document.documentElement.dataset.lang] || {})['about.copied'] || '已复制';
   btn.disabled = true;
   setTimeout(() => {

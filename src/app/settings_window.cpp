@@ -1428,19 +1428,10 @@ QWidget* SettingsWindow::buildPageAbout() {
     author->setObjectName(QStringLiteral("FieldValue"));
     kv(T("AB-author"), author, nullptr);
 
-    const QString mail = branding::Get().email;
-    auto* copyMail = MakeButton(info, T("AB-copy"), "flat");
-    copyMail->setMinimumWidth(48);
-    connect(copyMail, &QPushButton::clicked, this, [this, copyMail, mail] {
-        QGuiApplication::clipboard()->setText(mail);
-        copyMail->setText(T("AB-copied"));
-        QTimer::singleShot(2000, copyMail, [this, copyMail] { copyMail->setText(T("AB-copy")); });
-    });
-    auto* mailLink = new LinkLabel(mail, info);
-    mailLink->onClick = [mail] {
-        QDesktopServices::openUrl(QUrl(QStringLiteral("mailto:") + mail));
-    };
-    kv(T("AB-mail"), mailLink, copyMail);
+    // 鸣谢
+    auto* thanks = new QLabel(QStringLiteral("Cindy"), info);
+    thanks->setObjectName(QStringLiteral("FieldValue"));
+    kv(T("AB-thanks"), thanks, nullptr);
 
     auto* copyr = new QLabel(branding::Get().copyright, info);
     copyr->setObjectName(QStringLiteral("FieldValue"));
@@ -1531,6 +1522,12 @@ QWidget* SettingsWindow::buildPageAbout() {
     auto* al = new QHBoxLayout(acts);
     al->setContentsMargins(0, 0, 0, 0);
     al->setSpacing(dim::space_sm);
+
+    auto* newver = MakeButton(acts, T("AB-newver"));
+    connect(newver, &QPushButton::clicked, this, [] {
+        QDesktopServices::openUrl(QUrl(branding::Get().releasesUrl));
+    });
+    al->addWidget(newver);
 
     auto* changelog = MakeButton(acts, T("AB-log"));
     connect(changelog, &QPushButton::clicked, this, [] {

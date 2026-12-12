@@ -85,6 +85,8 @@ static const Row kRows[] = {
     {"KS-note", "V1.0 固定键位；自定义快捷键在 V1.1。", "V1.0 固定快速鍵；自訂快速鍵在 V1.1。", "V1.0 は固定です。ショートカットの変更は V1.1 で対応します。", "Shortcuts are fixed in V1.0; custom shortcuts come in V1.1.", "Scorciatoie fisse in V1.0; scorciatoie personalizzate in V1.1."},
     {"AB-v", "版本 [1.0.0]（构建 [20261211]）", "版本 [1.0.0]（組建 [20261211]）", "バージョン [1.0.0]（ビルド [20261211]）", "Version [1.0.0] (build [20261211])", "Versione [1.0.0] (build [20261211])"},
     {"AB-author", "作者", "作者", "作成者", "Author", "Autore"},
+    {"AB-thanks", "鸣谢", "鳴謝", "謝辞", "Acknowledgements", "Ringraziamenti"},
+    {"AB-newver", "获取新版本", "取得新版本", "新しいバージョンを入手", "Get new version", "Ottieni la nuova versione"},
     {"AB-mail", "邮箱", "電子郵件", "メール", "Email", "Email"},
     {"AB-copy", "复制", "複製", "コピー", "Copy", "Copia"},
     {"AB-copied", "已复制", "已複製", "コピーしました", "Copied", "Copiato"},
