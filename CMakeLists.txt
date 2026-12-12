@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(233View VERSION 1.1.0 LANGUAGES C CXX)
+project(233View VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -154,7 +154,7 @@ target_link_libraries(233ViewThumb PRIVATE v233_core_mt gdiplus)
 
 # ------------------------------------------------------------- Qt 看图器
 if(V233_BUILD_APP)
-    find_package(Qt6 6.5 COMPONENTS Widgets Gui Svg Concurrent QUIET)
+    find_package(Qt6 6.5 COMPONENTS Widgets Gui Svg Concurrent Network QUIET)
     if(Qt6_FOUND)
         enable_language(RC)
         set(CMAKE_AUTOMOC ON)
@@ -206,12 +206,14 @@ if(V233_BUILD_APP)
             src/app/edge_overlay.h
             src/app/open_with.cpp
             src/app/open_with.h
+            src/app/updater.cpp
+            src/app/updater.h
         )
         set_target_properties(233View PROPERTIES
             MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
             AUTORCC ON)
         target_include_directories(233View PRIVATE "${CMAKE_BINARY_DIR}/gen")
-        target_link_libraries(233View PRIVATE v233_core Qt6::Widgets Qt6::Gui Qt6::Svg Qt6::Concurrent dwmapi)
+        target_link_libraries(233View PRIVATE v233_core Qt6::Widgets Qt6::Gui Qt6::Svg Qt6::Concurrent Qt6::Network dwmapi)
 
         # SVG 等格式的离屏渲染器：缩略图扩展在 dllhost 里不能链 Qt，只能外部调用它
         add_executable(233Render WIN32 src/tools/render_helper.cpp)

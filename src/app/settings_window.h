@@ -63,6 +63,8 @@ private:
     QWidget* buildPageGeneral();
     QWidget* buildPageDefault();
     QWidget* buildPageOpenWith();
+    // 检查更新（V1.2）：异步，完成后调用 done 恢复按钮状态
+    void doCheckUpdate(std::function<void()> done);
     QWidget* buildPageWiki();
     QWidget* buildPageCache();
     QWidget* buildPageKeys();

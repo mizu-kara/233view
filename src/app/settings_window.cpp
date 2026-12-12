@@ -20,9 +20,11 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -38,6 +40,7 @@
 #include "i18n.h"
 #include "log.h"
 #include "open_with.h"
+#include "updater.h"
 #include "settings_data.h"
 #include "ui/theme.h"
 #include "ui/tokens.h"
@@ -1102,8 +1105,79 @@ void SettingsWindow::refreshThumbState() {
 
 // ------------------------------------------------------------- 03 百科
 
-QWidget* SettingsWindow::buildPageOpenWith() {
-    auto* page = new QWidget(this);
+void SettingsWindow::doCheckUpdate(std::function<void()> done) {
+    auto* checker = new v233::updater::Checker(this);
+
+    connect(checker, &v233::updater::Checker::upToDate, this, [this, checker, done] {
+        checker->deleteLater();
+        QMessageBox::information(this, T("UP-1"), T("UP-2"));
+        done();
+    });
+
+    connect(checker, &v233::updater::Checker::failed, this,
+            [this, checker, done](const QString& msg) {
+                checker->deleteLater();
+                QMessageBox::warning(this, T("UP-1"), msg);
+                done();
+            });
+
+    connect(checker, &v233::updater::Checker::updateAvailable, this,
+            [this, checker, done](const v233::updater::ReleaseInfo& info) {
+                checker->deleteLater();
+                const auto ret = QMessageBox::question(
+                    this, T("UP-1"),
+                    QStringLiteral("%1\n\n%2\n\n%3")
+                        .arg(T("UP-3").arg(info.version),
+                             info.notes.isEmpty() ? QString() : info.notes, T("UP-7")),
+                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+                if (ret != QMessageBox::Yes) {
+                    done();
+                    return;
+                }
+
+                auto* dl = new v233::updater::Downloader(this);
+                auto* prog = new QProgressDialog(T("UP-5"), QString(), 0, 100, this);
+                prog->setWindowTitle(T("UP-1"));
+                prog->setWindowModality(Qt::WindowModal);
+                prog->setMinimumDuration(0);
+                prog->setCancelButton(nullptr);
+                prog->setValue(0);
+
+                connect(dl, &v233::updater::Downloader::progress, this,
+                        [prog](qint64 got, qint64 total) {
+                            if (total > 0) prog->setValue(int(got * 100 / total));
+                        });
+                connect(dl, &v233::updater::Downloader::failed, this,
+                        [this, dl, prog, done](const QString& msg) {
+                            prog->close();
+                            prog->deleteLater();
+                            dl->deleteLater();
+                            QMessageBox::warning(this, T("UP-1"), msg);
+                            done();
+                        });
+                connect(dl, &v233::updater::Downloader::finished, this,
+                        [this, dl, prog, done](const QString& path) {
+                            prog->close();
+                            prog->deleteLater();
+                            dl->deleteLater();
+                            QString err;
+                            if (!v233::updater::RunInstaller(path, &err)) {
+                                QMessageBox::warning(this, T("UP-1"), err);
+                                done();
+                                return;
+                            }
+                            QMessageBox::information(this, T("UP-1"), T("UP-6"));
+                            done();
+                            // 退出主程序，安装包才能覆盖 exe（Inno 会等进程结束）
+                            QCoreApplication::quit();
+                        });
+                dl->start(info);
+            });
+
+    checker->check(branding::Get().updateUrl);
+}
+
+QWidget* SettingsWindow::buildPageOpenWith() {    auto* page = new QWidget(this);
     auto* lay = new QVBoxLayout(page);
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(dim::space_lg);
@@ -1629,6 +1703,20 @@ QWidget* SettingsWindow::buildPageAbout() {
         QDesktopServices::openUrl(QUrl(branding::Get().releasesUrl));
     });
     al->addWidget(newver);
+
+    // 检查更新：只有 branding.ini 配了 update/url 才出现（默认完全不联网）
+    if (!branding::Get().updateUrl.isEmpty()) {
+        auto* checkUpd = MakeButton(acts, T("UP-1"));
+        connect(checkUpd, &QPushButton::clicked, this, [this, checkUpd] {
+            checkUpd->setEnabled(false);
+            checkUpd->setText(T("UP-4"));
+            doCheckUpdate([this, checkUpd] {
+                checkUpd->setEnabled(true);
+                checkUpd->setText(T("UP-1"));
+            });
+        });
+        al->addWidget(checkUpd);
+    }
 
     auto* changelog = MakeButton(acts, T("AB-log"));
     connect(changelog, &QPushButton::clicked, this, [] {
