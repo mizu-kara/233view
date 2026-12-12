@@ -15,7 +15,8 @@ if (-not (Test-Path (Join-Path $dist '233View.exe'))) {
 # locate ISCC
 $iscc = @(
     'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
-    'C:\Program Files\Inno Setup 6\ISCC.exe'
+    'C:\Program Files\Inno Setup 6\ISCC.exe',
+    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) {
     $cmd = Get-Command iscc -ErrorAction SilentlyContinue
@@ -40,14 +41,14 @@ if (Test-Path $vh) {
     if ($m) { $build = $m.Matches[0].Groups[1].Value }
 }
 
-if (-not $OutDir) { $OutDir = Join-Path $root 'out' }  # not used; ISCC writes ..\out via iss
-New-Item -ItemType Directory -Force -Path (Join-Path $root 'out') | Out-Null
+if (-not $OutDir) { $OutDir = Join-Path $root 'out' }
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 Write-Output ("installer  : v" + $version + " (build " + $build + ") via " + $iscc)
 & $iscc "/DAppVersion=$version" "/DAppBuild=$build" (Join-Path $root 'installer\233view.iss')
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed (exit $LASTEXITCODE)" }
 
-$exe = Join-Path $root 'out' ("233View-" + $version + "-setup.exe")
+$exe = Join-Path $OutDir ("233View-" + $version + "-setup.exe")
 if (Test-Path $exe) {
     $mb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
     Write-Output ("done       : " + $exe + "  (" + $mb + " MB)")

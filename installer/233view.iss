@@ -57,7 +57,7 @@ Filename: "{app}\233View.exe"; Description: "Launch 233VIEW"; \
 ; dllhost keeps the thumb DLL loaded -- close the surrogates holding it first,
 ; otherwise the uninstaller cannot delete the file (docs/02 P2 trap).
 Filename: "powershell.exe"; \
-    Parameters: "-NoProfile -Command ""Get-Process dllhost -ErrorAction SilentlyContinue | ForEach-Object { try { if ($_.Modules | Where-Object ModuleName -like '*View.Thumb*') { Stop-Process -Id $_.Id -Force } } catch {} }"""; \
+    Parameters: "-NoProfile -Command ""Get-Process dllhost -ErrorAction SilentlyContinue | ForEach-Object {{ try {{ if ($_.Modules | Where-Object ModuleName -like '*View.Thumb*') {{ Stop-Process -Id $_.Id -Force }} }} catch {{}} }}"""; \
     Flags: runhidden; RunOnceId: "KillDllHostSurrogates"
 Filename: "regsvr32.exe"; Parameters: "/u /s ""{app}\233View.Thumb.dll"""; Flags: runhidden; RunOnceId: "UnregThumb"
 
@@ -81,7 +81,7 @@ begin
     RegWriteDWordValue(HKCU, 'Software\233View\UninstallData', 'HadShowTypeOverlay', Ord(HadOld));
     if HadOld then
       RegWriteDWordValue(HKCU, 'Software\233View\UninstallData', 'ShowTypeOverlayOld', OldVal);
-    if IsTaskSelected('showtypeoverlay') then
+    if WizardIsTaskSelected('showtypeoverlay') then
       RegWriteDWordValue(HKCU, Root, 'ShowTypeOverlay', 0);
   end;
 end;
