@@ -1257,7 +1257,11 @@ QWidget* SettingsWindow::buildPageCache() {
         } else if (i == 1) {
             auto* openLogs = MakeButton(c2, T("CA-3b"));
             connect(openLogs, &QPushButton::clicked, this, [] {
-                QDesktopServices::openUrl(QUrl::fromLocalFile(Config::LogDir()));
+                // 日志目录在首条日志写出前并不存在；不补建的话
+                // QDesktopServices 静默失败，按钮像"点了没反应"。
+                const QString dir = Config::LogDir();
+                if (!QDir(dir).exists()) QDir().mkpath(dir);
+                QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
             });
             grid->addWidget(openLogs, i, 2);
         }
@@ -1510,8 +1514,12 @@ QWidget* SettingsWindow::buildPageAbout() {
         auto* open = MakeButton(w, T("AB-open"));
         open->setMinimumWidth(56);
         const QString target = p.isFile ? QFileInfo(p.path).absolutePath() : p.path;
-        connect(open, &QPushButton::clicked, this,
-                [target] { QDesktopServices::openUrl(QUrl::fromLocalFile(target)); });
+        connect(open, &QPushButton::clicked, this, [target, isFile = p.isFile] {
+            // 目录不存在时 QDesktopServices 静默失败，用户看起来就是"按钮失灵"。
+            // 先把目录补出来（日志目录要等到第一次写日志才存在，首测就踩过）。
+            if (!isFile && !QDir(target).exists()) QDir().mkpath(target);
+            QDesktopServices::openUrl(QUrl::fromLocalFile(target));
+        });
         rl->addWidget(open);
         CardLayout(loc)->addWidget(w);
     }

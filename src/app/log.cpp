@@ -13,26 +13,32 @@
 #include <QFileInfo>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QStandardPaths>
 #include <QTextStream>
 
 namespace v233 {
 namespace log {
 namespace {
 
+QString g_dir;           // 实际落盘目录（空 = 用 ResolveDir 现算）
 QString g_path;          // 空 = 写不了，只走 OutputDebugString
 bool g_initialized = false;
 QMutex g_mutex;
 
 constexpr qint64 kMaxBytes = 4ll * 1024 * 1024;  // 单文件上限，超了就换新
 
-QString PickDirectory() {
+// 目录解析的唯一入口。必须和 Config::LogDir() 同源：
+// 以前这里用 LOCALAPPDATA 环境变量、那边用 QStandardPaths，两处各算各的，
+// 环境变量被改/缺失的启动环境下会分叉 —— 日志写到了 A，设置页打开的是 B，
+// 用户就"拿不到 log"。现在两边都走 QStandardPaths，谁算都不会岔。
+QString ResolveDir() {
     const QString override = qEnvironmentVariable("V233_LOG");
     if (!override.isEmpty()) return override;
 
-    const QString local = qEnvironmentVariable("LOCALAPPDATA");
-    if (!local.isEmpty()) return local + QStringLiteral("/233View/logs");
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
+    if (!base.isEmpty()) return base + QStringLiteral("/233View/logs");
 
-    return QDir::tempPath() + QStringLiteral("/233View-logs");
+    return QDir::homePath() + QStringLiteral("/.cache/233View/logs");
 }
 
 QString TodayFile(const QString& dir) {
@@ -55,16 +61,24 @@ void Init() {
         if (g_initialized) return;
         g_initialized = true;
 
-        const QString dir = PickDirectory();
+        const QString dir = ResolveDir();
         QDir().mkpath(dir);
 
         QString path = TodayFile(dir);
         if (!Writable(path)) {
-            // 主目录写不了（权限/沙箱）：退到临时目录
+            // 主目录写不了（权限/沙箱）：退到临时目录，并让 Dir() 也指向它，
+            // 否则设置页显示/打开的还是主目录，用户在那里永远找不到日志
             const QString fallback = QDir::tempPath() + QStringLiteral("/233View-logs");
             QDir().mkpath(fallback);
             const QString alt = TodayFile(fallback);
-            path = Writable(alt) ? alt : QString();
+            if (Writable(alt)) {
+                path = alt;
+                g_dir = fallback;
+            } else {
+                path = QString();
+            }
+        } else {
+            g_dir = dir;
         }
         g_path = path;
     }
@@ -80,6 +94,13 @@ void Init() {
 QString FilePath() {
     QMutexLocker lock(&g_mutex);
     return g_path;
+}
+
+// 实际写日志的目录。Init 前调用也能给出当前会决定用的目录（不落盘）。
+// 设置页"打开日志文件夹"必须走这里，保证打开的就是日志真正在的地方。
+QString Dir() {
+    QMutexLocker lock(&g_mutex);
+    return g_dir.isEmpty() ? ResolveDir() : g_dir;
 }
 
 void Write(const char* level, const QString& tag, const QString& message) {

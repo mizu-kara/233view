@@ -54,7 +54,9 @@ QString Config::CacheDir() {
     return (base.isEmpty() ? QDir::homePath() + QStringLiteral("/.cache") : base) +
            QStringLiteral("/233View");
 }
-QString Config::LogDir() { return CacheDir() + QStringLiteral("/logs"); }
+// 委托给 log::Dir()：日志写哪里，设置页就显示/打开哪里。
+// 曾经这边自己用 QStandardPaths 算、那边用环境变量算，来源分叉过。
+QString Config::LogDir() { return v233::log::Dir(); }
 
 QString Config::LangCode(Lang v) {
     switch (v) {

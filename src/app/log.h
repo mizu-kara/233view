@@ -22,6 +22,11 @@ void Init();
 // 当前实际写入的文件路径（失败时为空）
 QString FilePath();
 
+// 实际写日志的目录。Init 前调用返回按当前环境解析出的目录（不落盘）。
+// 设置页展示/打开日志目录必须走这里，别再单独用 QStandardPaths 算——
+// 两处来源一旦分叉，用户就会"拿不到 log"。
+QString Dir();
+
 // 写一行。level: INFO / WARN / ERROR
 void Write(const char* level, const QString& tag, const QString& message);
 

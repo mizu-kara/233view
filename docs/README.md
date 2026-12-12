@@ -2,6 +2,8 @@
 
 Windows 上看图 + 资源管理器缩略图工具。支持 PSD / PSB / AI / PDF / EPS / SVG。
 
+**仓库**：github.com/mizu-kara/233view（公开 · MIT）· **下载**：`releases/latest`（setup / 便携 zip）
+
 ---
 
 ## 从这里开始

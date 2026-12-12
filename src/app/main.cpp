@@ -1007,15 +1007,23 @@ private:
 
         // 统一用客户区坐标：ScreenToClient 比"GetWindowRect + 手算边框"可靠，
         // DWM 会让 GetWindowRect 多出不可见的缩放边框。
+        //
+        // 关键：消息里的坐标是**物理像素**，而 Qt 控件矩形（mapTo/size）是
+        // **逻辑像素**。直接拿物理坐标去比逻辑矩形，显示缩放 ≠100% 的机器上
+        // 整排错位 —— 落点明明在按钮上，HitInteractive 却判 false，
+        // 点击被当成拖窗口（HTCAPTION），部分按钮就"点击失效"。
+        // 首测反馈的根因就是它。所有比较统一换算成逻辑坐标后再做。
         POINT pt{GET_X_LPARAM(m->lParam), GET_Y_LPARAM(m->lParam)};
         ScreenToClient(reinterpret_cast<HWND>(winId()), &pt);
-        const int x = pt.x;
-        const int y = pt.y;
 
         RECT wr{};
         GetWindowRect(reinterpret_cast<HWND>(winId()), &wr);
-        const int w = wr.right - wr.left;
-        const int h = wr.bottom - wr.top;
+
+        const qreal dpr = devicePixelRatioF();
+        const int x = qRound(pt.x / dpr);
+        const int y = qRound(pt.y / dpr);
+        const int w = qRound((wr.right - wr.left) / dpr);
+        const int h = qRound((wr.bottom - wr.top) / dpr);
 
         // 最大化时边缘不能拖动缩放
         if (!isMaximized()) {
