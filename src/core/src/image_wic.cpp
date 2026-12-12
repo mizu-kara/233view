@@ -73,10 +73,30 @@ bool DecodeToBgra(const uint8_t* data, size_t size, uint32_t targetW, uint32_t t
         return false;
     }
 
+    // 多帧容器选"最大的一帧"。ICO 里每帧是同一图标的不同尺寸，且按升序存——
+    // 固定取 frame 0 会让缩略图只有一粒 16×16（2026-12-13 实测确认）。
+    // 多页 TIFF 各页通常同尺寸，取最大页对缩略图也无害。
+    UINT frameIndex = 0;
+    UINT frameCount = 0;
+    if (SUCCEEDED(decoder->GetFrameCount(&frameCount)) && frameCount > 1) {
+        ULONGLONG bestArea = 0;
+        for (UINT i = 0; i < frameCount; ++i) {
+            ComPtr<IWICBitmapFrameDecode> probe;
+            if (FAILED(decoder->GetFrame(i, &probe)) || !probe) continue;
+            UINT pw = 0, ph = 0;
+            if (FAILED(probe->GetSize(&pw, &ph))) continue;
+            const ULONGLONG area = static_cast<ULONGLONG>(pw) * ph;
+            if (area > bestArea) {
+                bestArea = area;
+                frameIndex = i;
+            }
+        }
+    }
+
     ComPtr<IWICBitmapFrameDecode> frame;
-    hr = decoder->GetFrame(0, &frame);
+    hr = decoder->GetFrame(frameIndex, &frame);
     if (FAILED(hr) || !frame) {
-        SetError(error, "WIC cannot read frame 0");
+        SetError(error, "WIC cannot read the selected frame");
         return false;
     }
 

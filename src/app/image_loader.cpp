@@ -18,6 +18,7 @@
 
 #include "image_loader.h"
 #include "v233/decoder_registry.h"
+#include "v233/image_wic.h"
 
 namespace {
 
@@ -168,11 +169,63 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
                             .arg(target.height());
         }
     }
+    // ICO 是一个"多尺寸容器"：reader 默认读第 1 帧，而 .ico 里第 1 帧几乎总是
+    // 最小的 16×16（Windows 按尺寸升序存）。选面积最大的那帧，否则打开图标
+    // 只能看到一粒芝麻。
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix == QStringLiteral("ico") && reader.imageCount() > 1) {
+        int best = 0;
+        qint64 bestArea = -1;
+        for (int i = 0; i < reader.imageCount(); ++i) {
+            QImageReader probe(path);
+            if (!probe.jumpToImage(i)) continue;
+            const QSize s = probe.size();
+            const qint64 area = qint64(s.width()) * s.height();
+            if (area > bestArea) {
+                bestArea = area;
+                best = i;
+            }
+        }
+        reader.jumpToImage(best);
+        meta.note = QStringLiteral("图标含 %1 个尺寸，已选最大的 %2×%3")
+                        .arg(reader.imageCount())
+                        .arg(reader.size().width())
+                        .arg(reader.size().height());
+    } else if (pageIndex > 0 && reader.imageCount() > 1) {
+        // 多页位图（多页 TIFF）：按请求页跳帧
+        reader.jumpToImage(qBound(0, pageIndex, reader.imageCount() - 1));
+    }
+
     if (!reader.canRead()) {
         error = QStringLiteral("不支持的格式：%1").arg(reader.errorString());
         return false;
     }
     image = reader.read();
+    if (image.isNull()) {
+        // Qt 的 imageformats 插件对某些 TIFF 变体（JPEG-in-TIFF、罕见位深、
+        // 部分 CMYK）会拒绝。WIC 是系统级解码器，覆盖面更广——兜底一次，
+        // 别让用户看到"不支持的格式"。
+        std::vector<uint8_t> raw;
+        {
+            QFile f(path);
+            if (f.open(QIODevice::ReadOnly)) {
+                const qint64 n = f.size();
+                if (n > 0 && n <= (192LL << 20)) {
+                    raw.resize(size_t(n));
+                    f.read(reinterpret_cast<char*>(raw.data()), n);
+                }
+            }
+        }
+        v233::Bitmap32 bmp;
+        if (!raw.empty() && v233::DecodeToBgra(raw.data(), raw.size(), targetLongest, 0, bmp) &&
+            bmp.width > 0 && bmp.height > 0) {
+            image = QImage(reinterpret_cast<const uchar*>(bmp.pixels.data()), int(bmp.width),
+                           int(bmp.height), int(bmp.width) * 4,
+                           QImage::Format_ARGB32_Premultiplied);
+            image = image.copy();  // 脱离 bmp 的缓冲区
+            meta.note = QStringLiteral("Qt 解码器不支持，已改用系统 WIC 解码");
+        }
+    }
     if (image.isNull()) {
         error = QStringLiteral("读取失败：%1").arg(reader.errorString());
         return false;
@@ -182,7 +235,11 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
     if (meta.formatName.isEmpty()) {
         meta.formatName = QFileInfo(path).suffix().toUpper();
     }
-    meta.pageCount = reader.imageCount() > 0 ? reader.imageCount() : 1;
+    // ICO 的多个"帧"其实是同一图像的不同尺寸，不是页——按 1 页处理，
+    // 否则界面会显示"1/6 页"让人以为能翻页
+    meta.pageCount = (suffix == QStringLiteral("ico"))
+                         ? 1
+                         : (reader.imageCount() > 0 ? reader.imageCount() : 1);
     meta.pageIndex = qBound(0, pageIndex, meta.pageCount - 1);
     meta.loadMs = timer.elapsed();
     return true;

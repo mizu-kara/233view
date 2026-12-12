@@ -664,18 +664,10 @@ public:
 
 protected:
     void dragEnterEvent(QDragEnterEvent* e) override {
-        if (e->mimeData()->hasUrls()) {
-            e->acceptProposedAction();
-            // 06 §5.7 的 11 号帧：整窗描边 + 「松手打开」
-            if (edgeOverlay_) edgeOverlay_->setDropHint(true);
-        }
-    }
-    void dragLeaveEvent(QDragLeaveEvent* e) override {
-        if (edgeOverlay_) edgeOverlay_->setDropHint(false);
-        QMainWindow::dragLeaveEvent(e);
+        // 不做任何视觉反馈（需求方明确不要拖放描边/遮罩）：直接接受即可。
+        if (e->mimeData()->hasUrls()) e->acceptProposedAction();
     }
     void dropEvent(QDropEvent* e) override {
-        if (edgeOverlay_) edgeOverlay_->setDropHint(false);
         const auto urls = e->mimeData()->urls();
         if (!urls.isEmpty()) {
             v233::log::Info(QStringLiteral("drop"),
