@@ -36,6 +36,9 @@ WizardStyle=modern
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
+Name: "desktopicon"; \
+    Description: "Create a &desktop shortcut"; \
+    GroupDescription: "Additional icons:"
 Name: "showtypeoverlay"; \
     Description: "Hide the system type badge overlay (applies to ALL file types; needs an Explorer restart; the previous value is saved and restored on uninstall)"; \
     GroupDescription: "Explorer integration:"
@@ -46,6 +49,7 @@ Source: "..\dist\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ig
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\233View.exe"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\233View.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "regsvr32.exe"; Parameters: "/s ""{app}\233View.Thumb.dll"""; Flags: runhidden; \

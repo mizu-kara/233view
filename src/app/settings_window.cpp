@@ -1514,11 +1514,18 @@ QWidget* SettingsWindow::buildPageAbout() {
         auto* open = MakeButton(w, T("AB-open"));
         open->setMinimumWidth(56);
         const QString target = p.isFile ? QFileInfo(p.path).absolutePath() : p.path;
-        connect(open, &QPushButton::clicked, this, [target, isFile = p.isFile] {
+        connect(open, &QPushButton::clicked, this, [target, this] {
             // 目录不存在时 QDesktopServices 静默失败，用户看起来就是"按钮失灵"。
-            // 先把目录补出来（日志目录要等到第一次写日志才存在，首测就踩过）。
-            if (!isFile && !QDir(target).exists()) QDir().mkpath(target);
-            QDesktopServices::openUrl(QUrl::fromLocalFile(target));
+            // 三行路径都是懒创建的（配置要等第一次改设置、日志要等第一次写日志），
+            // 首测就踩过：必须先把目录补出来再开，且 isFile 行（取 dirname）同样要建。
+            if (!QDir(target).exists()) QDir().mkpath(target);
+            if (!QDir(target).exists()) {
+                showToast(QStringLiteral("目录不存在，也无法创建"), false);
+                return;
+            }
+            if (!QDesktopServices::openUrl(QUrl::fromLocalFile(target))) {
+                showToast(QStringLiteral("系统未能打开这个位置"), false);
+            }
         });
         rl->addWidget(open);
         CardLayout(loc)->addWidget(w);

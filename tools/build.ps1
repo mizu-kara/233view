@@ -63,6 +63,16 @@ function Copy-IfPossible([string]$From, [string]$To) {
 }
 
 Copy-IfPossible (Join-Path $BuildDir '233View.exe') $dist
+# The viewer exe locks itself while running. A silent skip here publishes a STALE
+# exe (the 2026-12-12 "buttons do nothing" report came exactly from this).
+# Close it first, same as the dllhost sweep below.
+$viewer = Get-Process 233View -ErrorAction SilentlyContinue
+if ($viewer) {
+    $viewer | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 500
+    Write-Output "closed running 233View so the new exe can be staged"
+    Copy-IfPossible (Join-Path $BuildDir '233View.exe') $dist
+}
 # The thumbnail DLL is the one dllhost keeps loaded. If it is locked the copy is
 # skipped with only a WARN line, dist keeps the old binary and every test result
 # becomes a lie. Kill the surrogate processes holding it before copying.
