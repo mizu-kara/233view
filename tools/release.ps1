@@ -92,8 +92,13 @@ if (-not $SkipUpload) {
             -Method DELETE -Headers $h | Out-Null
     }
     $up = "https://uploads.github.com/repos/$repo/releases/$($rel.id)/assets?name="
-    foreach ($f in (Get-ChildItem (Join-Path $root 'out') -Filter '233View-*' |
-                    Where-Object { $_.Extension -in '.exe', '.zip' })) {
+    # ONLY artifacts for this version. out/ accumulates older builds, and uploading
+    # everything puts a 1.0.0 setup next to the 1.1.0 one (happened on v1.1.0).
+    $pattern = "233View-$version-*"
+    $files = Get-ChildItem (Join-Path $root 'out') -Filter $pattern |
+        Where-Object { $_.Extension -in '.exe', '.zip' }
+    if (-not $files) { Write-Output ("WARN: no artifacts matching " + $pattern) }
+    foreach ($f in $files) {
         $url = $up + $f.Name
         $r = Invoke-RestMethod -Uri $url -Method POST -Headers $h -InFile $f.FullName `
             -ContentType 'application/octet-stream'
