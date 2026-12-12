@@ -36,6 +36,7 @@
 #include <QPainter>
 #include <QPropertyAnimation>
 #include <QProcess>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStackedWidget>
@@ -476,18 +477,32 @@ public:
 
     // 按钮是否可用 + 提示文案（本机有没有能打开这个格式的编辑器）
     void updateOpenWithAction() {
-        if (!openWithAct_) return;
+        if (!openWithAct_ && !openWithBtn_) return;
         if (current_.isEmpty()) {
-            openWithAct_->setEnabled(false);
-            openWithAct_->setToolTip(tr("用编辑器打开 (Ctrl+E)"));
+            if (openWithAct_) openWithAct_->setEnabled(false);
+            if (openWithBtn_) {
+                openWithBtn_->setEnabled(false);
+                openWithBtn_->setText(tr("用编辑器打开"));
+                openWithBtn_->setToolTip(QString());
+            }
             return;
         }
         const QString ext = QLatin1Char('.') + QFileInfo(current_).suffix().toLower();
         const auto ed = v233::openwith::Find(ext);
-        openWithAct_->setEnabled(!ed.exePath.isEmpty());
-        openWithAct_->setToolTip(ed.exePath.isEmpty()
-                                     ? tr("本机没有能打开 %1 的编辑器").arg(ext)
-                                     : tr("用 %1 打开 (Ctrl+E)").arg(ed.displayName));
+        const bool has = !ed.exePath.isEmpty();
+        if (openWithAct_) {
+            openWithAct_->setEnabled(has);
+            openWithAct_->setToolTip(has ? tr("用 %1 打开 (Ctrl+E)").arg(ed.displayName)
+                                         : tr("本机没有能打开 %1 的编辑器").arg(ext));
+        }
+        if (openWithBtn_) {
+            openWithBtn_->setEnabled(has);
+            // 有编辑器就把名字写进按钮——用户一眼知道会打开什么
+            openWithBtn_->setText(has ? tr("用 %1 打开").arg(ed.displayName)
+                                      : tr("未找到编辑器"));
+            openWithBtn_->setToolTip(has ? ed.exePath
+                                         : tr("本机没有能打开 %1 的编辑器").arg(ext));
+        }
     }
 
     // 状态栏中间段临时显示一条消息，2 秒后恢复
@@ -637,7 +652,6 @@ public:
         setIcon(artboardsAct_, "artboards");
         setIcon(sidebarAct_, "sidebar");
         setIcon(settingsAct_, "settings");
-        setIcon(openWithAct_, "openwith");
         minBtn_->setIcon(captionIcon(QStringLiteral("minimize")));
         closeBtn_->setIcon(captionIcon(QStringLiteral("close")));
         updateMaximizeGlyph();
@@ -889,11 +903,12 @@ private:
         settingsAct_->setToolTip(tr("设置 (Ctrl+,)"));
         connect(settingsAct_, &QAction::triggered, this, [this] { showSettings(); });
 
-        // 用编辑器打开（V1.1 M5-A）：本机没有对应编辑器时置灰
-        openWithAct_ = bar->addAction(tr("用编辑器打开"));
+        // 「用编辑器打开」的入口在侧栏底部的按钮上（贴当前文件信息），
+        // 工具栏不再放一份。这里只挂 QAction 让 Ctrl+E 继续可用。
+        openWithAct_ = new QAction(this);
         openWithAct_->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
-        openWithAct_->setToolTip(tr("用编辑器打开 (Ctrl+E)"));
         openWithAct_->setEnabled(false);
+        addAction(openWithAct_);
         connect(openWithAct_, &QAction::triggered, this, [this] { openWithEditor(); });
 
         // 把功能区推到左边，窗口按钮贴右
@@ -1225,6 +1240,17 @@ private:
         lay->addWidget(hint_);
 
         lay->addStretch(1);
+
+        // 「用编辑器打开」放在信息区最下面：它是针对当前文件的操作，
+        // 跟文件信息同属一个上下文，比塞在工具栏更贴切。
+        openWithBtn_ = new QPushButton(pane);
+        openWithBtn_->setObjectName(QStringLiteral("SidebarAction"));
+        openWithBtn_->setCursor(Qt::PointingHandCursor);
+        openWithBtn_->setMinimumHeight(dim::size_control_height);
+        openWithBtn_->setText(tr("用编辑器打开"));
+        openWithBtn_->setEnabled(false);
+        connect(openWithBtn_, &QPushButton::clicked, this, [this] { openWithEditor(); });
+        lay->addWidget(openWithBtn_);
         return pane;
     }
 
@@ -1763,6 +1789,7 @@ private:
 
     QWidget* toolbar_ = nullptr;
     v233::EdgeOverlay* edgeOverlay_ = nullptr;
+    QPushButton* openWithBtn_ = nullptr;  // 侧栏底部：用编辑器打开
     ZoomHud* zoomHud_ = nullptr;
     QGraphicsOpacityEffect* zoomHudFx_ = nullptr;
     QPropertyAnimation* zoomHudFade_ = nullptr;
