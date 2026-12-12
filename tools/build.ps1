@@ -23,6 +23,23 @@ if (-not (Test-Path (Join-Path $root 'CMakeLists.txt'))) {
 }
 if (-not $BuildDir) { $BuildDir = Join-Path $root 'build' }
 
+# Version changes do NOT trigger a rebuild of the sources that consume version.h:
+# configure_file rewrites the header AFTER the objects are compiled, so the exe
+# keeps reporting the OLD version while its VERSIONINFO resource (rebuilt every
+# time) shows the new one. That shipped a "1.2.0" installer whose log said 1.1.0.
+# Compare against the version recorded at the end of the previous build and force
+# a clean rebuild when it changed.
+$versionMarker = Join-Path $BuildDir '.v233-version'
+$projectVersion = ''
+$cmakeText = [IO.File]::ReadAllText((Join-Path $root 'CMakeLists.txt'))
+$mv = [regex]::Match($cmakeText, 'project\(233View\s+VERSION\s+([0-9.]+)')
+if ($mv.Success) { $projectVersion = $mv.Groups[1].Value }
+$lastVersion = if (Test-Path $versionMarker) { (Get-Content $versionMarker -Raw).Trim() } else { '' }
+if ($projectVersion -and $lastVersion -and $projectVersion -ne $lastVersion) {
+    Write-Output ("version changed " + $lastVersion + " -> " + $projectVersion + ": forcing clean rebuild")
+    $Clean = $true
+}
+
 $vcvars = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
 if (-not (Test-Path $vcvars)) { throw "MSVC x64 environment not found: $vcvars" }
 if (-not (Test-Path $QtDir)) { throw "Qt not found: $QtDir" }
@@ -189,3 +206,8 @@ Copy-IfPossible (Join-Path $QtDir 'bin\Qt6Concurrent.dll') $dist
 
 $size = (Get-ChildItem $dist -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Output ("done -> " + $dist + "  (" + [math]::Round($size, 1) + " MB)")
+
+# Record the version this build actually produced, for the next-run comparison above.
+if ($projectVersion) {
+    [IO.File]::WriteAllText($versionMarker, $projectVersion, [Text.UTF8Encoding]::new($false))
+}

@@ -144,8 +144,13 @@ Filename: "powershell.exe"; \
 ; Registration is removed by [Registry]'s uninsdeletekey flags, not regsvr32.
 
 [UninstallDelete]
-; clean uninstall also removes settings and cache (docs/05 S8 item: clean uninstall)
+; Clean uninstall also removes settings and cache.
+; NOTE the real paths: Qt6 on Windows resolves GenericConfigLocation to
+; %LOCALAPPDATA% (not %APPDATA%) and GenericCacheLocation to
+; %LOCALAPPDATA%\cache -- so the cache lives one level deeper than docs/07 used
+; to claim. All three are listed here; missing ones are harmless.
 Type: filesandordirs; Name: "{localappdata}\233View"
+Type: filesandordirs; Name: "{localappdata}\cache\233View"
 Type: filesandordirs; Name: "{userappdata}\233View"
 
 [Code]
