@@ -202,6 +202,8 @@ if(V233_BUILD_APP)
             src/app/ui/icons.h
             src/app/canvas_widget.cpp
             src/app/canvas_widget.h
+            src/app/edge_overlay.cpp
+            src/app/edge_overlay.h
         )
         set_target_properties(233View PROPERTIES
             MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"

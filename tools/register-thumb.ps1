@@ -32,7 +32,16 @@ function Get-Root {
 $root = Get-Root
 $dllPath = (Resolve-Path -LiteralPath $Dll).Path
 
+# File-type icons (DefaultIcon) for OUR formats only -- never overwrite system
+# formats such as .png/.jpg, which already have thumbnails and icons.
+$OWN_FORMATS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg')
+$iconsDir = Join-Path (Split-Path -Parent $dllPath) 'icons'
+
 if ($Unregister) {
+    foreach ($ext in $OWN_FORMATS) {
+        $p = "$root\$ext\DefaultIcon"
+        if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
+    }
     foreach ($ext in $EXTENSIONS) {
         $p = "$root\$ext\ShellEx\$THUMB_HANDLER"
         if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
@@ -53,6 +62,15 @@ if ($Unregister) {
         "registered $ext -> $CLSID"
     }
     "registered CLSID -> $dllPath  (scope=$Scope)"
+
+    foreach ($ext in $OWN_FORMATS) {
+        $ico = Join-Path $iconsDir (($ext -replace '^\.', '') + '.ico')
+        if (-not (Test-Path $ico)) { continue }
+        $p = "$root\$ext\DefaultIcon"
+        New-Item -Path $p -Force | Out-Null
+        Set-ItemProperty -LiteralPath $p -Name '(default)' -Value $ico
+        "file icon  $ext -> $ico"
+    }
 }
 
 # clear the thumbnail cache and notify the shell

@@ -176,12 +176,15 @@ int main(int argc, char** argv) {
     int size = 512;
     bool aiConvert = false;
     bool aiBounds = false;
+    bool exactSize = false;
 
     for (int i = 1; i < args.size(); ++i) {
         if (args.at(i) == "--ai-pdf") {
             aiConvert = true;
         } else if (args.at(i) == "--ai-bounds") {
             aiBounds = true;
+        } else if (args.at(i) == "--exact") {
+            exactSize = true;
         } else if (args.at(i) == "--in" && i + 1 < args.size()) {
             in = args.at(++i);
         } else if (args.at(i) == "--out" && i + 1 < args.size()) {
@@ -228,12 +231,18 @@ int main(int argc, char** argv) {
     QImageReader reader(in);
     reader.setAutoTransform(true);
 
+    // --exact：强制按 --size 输出（不足则放大）。图标生成要用：SVG 是矢量，
+    // 放大到 256 依然清晰；默认路径只缩不放，那是缩略图的需要。
+    if (exactSize && size > 0) {
+        reader.setScaledSize(QSize(size, size));
+    }
+
     const QSize native = reader.size();
     if (native.isValid() && native.width() > 0 && native.height() > 0) {
         if (native.width() > size || native.height() > size) {
             QSize target = native;
             target.scale(size, size, Qt::KeepAspectRatio);
-            reader.setScaledSize(target);
+            if (!exactSize) reader.setScaledSize(target);
         }
     }
 

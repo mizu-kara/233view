@@ -51,6 +51,7 @@
 #include <functional>
 
 #include "canvas_widget.h"
+#include "edge_overlay.h"
 #include "i18n.h"
 #include "image_loader.h"
 #include "log.h"
@@ -363,6 +364,18 @@ public:
         stopAnimation();
         v233::log::Info(QStringLiteral("load"),
                          QStringLiteral("开始 %1  page=%2").arg(path).arg(pageIndex));
+        // 解码是同步的，大文件会卡住主线程。只对预估慢的文件挂「正在解码」，
+        // 小文件瞬间完成——闪一下反而比没有更糟（06 §5.7 的 200ms 意图）。
+        const bool slowGuess = QFileInfo(path).size() > 24LL * 1024 * 1024;
+        if (edgeOverlay_) {
+            edgeOverlay_->hideDegraded();
+            if (slowGuess) {
+                edgeOverlay_->showLoading(tr("正在解码…"));
+                QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+            } else {
+                edgeOverlay_->clearCenter();
+            }
+        }
         QApplication::setOverrideCursor(Qt::WaitCursor);
         QImage img;
         ImageMeta meta;
@@ -376,6 +389,8 @@ public:
             showLoadError(path, error);
             return;
         }
+
+        if (edgeOverlay_) edgeOverlay_->clearCenter();
 
         current_ = QFileInfo(path).absoluteFilePath();
         pageCount_ = meta.pageCount;
@@ -414,6 +429,12 @@ public:
         infoLabel_->setText(bits.join(QStringLiteral(" · ")));
 
         currentNote_ = meta.note;
+        // 超大图降级提示：右下角浮条（06 §5.7 的 10 号帧）
+        if (edgeOverlay_ && !meta.note.isEmpty() &&
+            (meta.note.contains(QStringLiteral("降采样")) ||
+             meta.note.contains(QStringLiteral("大幅图")))) {
+            edgeOverlay_->showDegraded(meta.note);
+        }
         boundsHint_.clear();
         updateFileLabel();
         refreshSidebar();
@@ -578,9 +599,18 @@ public:
 
 protected:
     void dragEnterEvent(QDragEnterEvent* e) override {
-        if (e->mimeData()->hasUrls()) e->acceptProposedAction();
+        if (e->mimeData()->hasUrls()) {
+            e->acceptProposedAction();
+            // 06 §5.7 的 11 号帧：整窗描边 + 「松手打开」
+            if (edgeOverlay_) edgeOverlay_->setDropHint(true);
+        }
+    }
+    void dragLeaveEvent(QDragLeaveEvent* e) override {
+        if (edgeOverlay_) edgeOverlay_->setDropHint(false);
+        QMainWindow::dragLeaveEvent(e);
     }
     void dropEvent(QDropEvent* e) override {
+        if (edgeOverlay_) edgeOverlay_->setDropHint(false);
         const auto urls = e->mimeData()->urls();
         if (!urls.isEmpty()) {
             v233::log::Info(QStringLiteral("drop"),
@@ -614,6 +644,17 @@ private:
         contentRow->addWidget(content_, 1);
 
         buildToolbar();
+
+        // 边缘状态覆盖层（06 §5.7）：加载中 / 文件损坏 / 拖放悬停 / 超大图降级
+        // 浮在 content_ 上，尺寸跟随 content_
+        edgeOverlay_ = new v233::EdgeOverlay(content_);
+        edgeOverlay_->setGeometry(content_->rect());
+        content_->installEventFilter(this);
+        connect(edgeOverlay_, &v233::EdgeOverlay::retryRequested, this, [this] {
+            if (!current_.isEmpty()) loadPath(current_, qMax(0, pageIndex_));
+        });
+        connect(edgeOverlay_, &v233::EdgeOverlay::browseRequested, this,
+                [this] { openFileDialog(); });
 
         // 缩放提示：叠在画布上，只在滚轮缩放时出现
         zoomHud_ = new ZoomHud(canvas_);
@@ -1251,6 +1292,11 @@ private:
         fileLabel_->setText(tr("%1 · 打不开：%2").arg(QFileInfo(path).fileName(), error));
         fileLabel_->style()->unpolish(fileLabel_);
         fileLabel_->style()->polish(fileLabel_);
+        // 画布中央也给出可操作的错误面板（06 §5.7 的 09 号帧），
+        // 只改状态栏的话用户得盯着角落才发现失败。
+        if (edgeOverlay_) {
+            edgeOverlay_->showError(tr("这个文件解不开"), error);
+        }
     }
 
     void refreshSidebar() {
@@ -1491,6 +1537,10 @@ private:
     // 同时处理「按住拖拽平移」和「点击选中」——两者都在 viewport 上判定，
     // 因为 StripItem 已经忽略鼠标事件，会冒泡到这里。
     bool eventFilter(QObject* obj, QEvent* ev) override {
+        // 边缘状态覆盖层跟随内容区尺寸（它没有布局管理，靠这里同步）
+        if (content_ && obj == content_ && ev->type() == QEvent::Resize) {
+            if (edgeOverlay_) edgeOverlay_->setGeometry(content_->rect());
+        }
         if (stripScroll_ && obj == stripScroll_ && ev->type() == QEvent::Wheel) {
             auto* we = static_cast<QWheelEvent*>(ev);
             QScrollBar* hb = stripScroll_->horizontalScrollBar();
@@ -1654,6 +1704,7 @@ private:
     QElapsedTimer thumbClock_;
 
     QWidget* toolbar_ = nullptr;
+    v233::EdgeOverlay* edgeOverlay_ = nullptr;
     ZoomHud* zoomHud_ = nullptr;
     QGraphicsOpacityEffect* zoomHudFx_ = nullptr;
     QPropertyAnimation* zoomHudFade_ = nullptr;
