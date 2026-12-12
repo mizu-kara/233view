@@ -11,7 +11,7 @@ namespace {
 constexpr int kMaxCache = 256;
 
 // 把 SVG 渲染成指定边长的 pixmap（按设备像素比放大，避免高分屏发虚）
-QPixmap RenderSvg(const QString& path, int size) {
+QPixmap RenderSvg(const QString& path, int size, bool useExportSize = false) {
     QSvgRenderer renderer(path);
     if (!renderer.isValid()) return QPixmap();
 
@@ -23,7 +23,16 @@ QPixmap RenderSvg(const QString& path, int size) {
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    renderer.render(&p, QRectF(0, 0, size, size));
+    const QSizeF canvas(size, size);
+    QSizeF artwork = canvas;
+    if (useExportSize && !renderer.defaultSize().isEmpty()) {
+        artwork = renderer.defaultSize();
+        if (artwork.width() > size || artwork.height() > size)
+            artwork.scale(canvas, Qt::KeepAspectRatio);
+    }
+    const QRectF bounds(QPointF((canvas.width() - artwork.width()) / 2,
+                                (canvas.height() - artwork.height()) / 2), artwork);
+    renderer.render(&p, bounds);
     p.end();
     return pm;
 }
@@ -32,7 +41,7 @@ QPixmap RenderSvg(const QString& path, int size) {
 
 // 渲染 + 按主题色重新着色
 static QPixmap Tinted(const QString& resPath, int size, uint32_t color) {
-    QPixmap pm = RenderSvg(resPath, size);
+    QPixmap pm = RenderSvg(resPath, size, true);
     if (pm.isNull()) return pm;
     QPainter p(&pm);
     p.setCompositionMode(QPainter::CompositionMode_SourceIn);

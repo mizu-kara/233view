@@ -668,12 +668,12 @@ void SettingsWindow::rebuild() {
     scroll_->setFrameShape(QFrame::NoFrame);
 
     auto* inner = new QWidget(scroll_);
-    auto* innerLay = new QHBoxLayout(inner);
+    auto* innerLay = new QVBoxLayout(inner);
     innerLay->setContentsMargins(0, 0, 0, 0);
     innerLay->setSpacing(0);
 
     auto* content = new QWidget(inner);
-    content->setMaximumWidth(dim::size_settings_content_max_w);
+    content->setMaximumWidth(dim::size_settings_content_max_w + 2 * dim::size_settings_content_pad);
     content->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     pageLayout_ = new QVBoxLayout(content);
     pageLayout_->setContentsMargins(dim::size_settings_content_pad, dim::size_settings_content_pad,
@@ -681,9 +681,7 @@ void SettingsWindow::rebuild() {
                                     dim::size_settings_content_pad);
     pageLayout_->setSpacing(dim::space_lg);
 
-    innerLay->addStretch(1);
-    innerLay->addWidget(content, 8);
-    innerLay->addStretch(1);
+    innerLay->addWidget(content);
     scroll_->setWidget(inner);
     bodyLay->addWidget(scroll_, 1);
 
@@ -778,6 +776,8 @@ QWidget* SettingsWindow::buildFooter() {
     lay->addWidget(restore);
 
     auto* close = MakeButton(footer_, T("W-8"), "primary");
+    close->setObjectName(QStringLiteral("SettingsCloseButton"));
+    close->setFixedHeight(dim::size_control_height);
     connect(close, &QPushButton::clicked, this, &QDialog::close);
     lay->addWidget(close);
     return footer_;
