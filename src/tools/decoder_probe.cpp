@@ -13,6 +13,7 @@
 
 #include "v233/decoder_registry.h"
 #include "v233/image_wic.h"
+#include "v233/image_wic.h"
 
 namespace {
 
@@ -101,6 +102,36 @@ int ThumbTest(const std::wstring& dllPath, const std::wstring& file, UINT cx) {
         BITMAP b{};
         GetObject(bmp, sizeof(b), &b);
         wprintf(L"  %ld x %ld\n", b.bmWidth, b.bmHeight);
+
+        // 存一份 PNG：只看 hr 和尺寸无法区分「我们渲染的 3D」与
+        // 「Windows 通用图标」，必须看图（之前正是被通用图标骗过）。
+        const int w = b.bmWidth, h = std::abs(b.bmHeight);
+        std::vector<uint8_t> rgba(size_t(w) * h * 4, 0);
+        BITMAPINFO bi{};
+        bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bi.bmiHeader.biWidth = w;
+        bi.bmiHeader.biHeight = -h;  // 自顶向下
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB;
+        HDC dc = GetDC(nullptr);
+        const int got = GetDIBits(dc, bmp, 0, UINT(h), rgba.data(), &bi, DIB_RGB_COLORS);
+        ReleaseDC(nullptr, dc);
+        if (got) {
+            // GetDIBits 给的是 BGRA，SavePng 要 RGBA
+            for (size_t i = 0; i + 3 < rgba.size(); i += 4) {
+                std::swap(rgba[i + 0], rgba[i + 2]);
+                // 位图里 alpha 常为 0，补成不透明
+                if (rgba[i + 3] == 0) rgba[i + 3] = 255;
+            }
+            std::wstring outPng = file;
+            const size_t dot = outPng.find_last_of(L'.');
+            if (dot != std::wstring::npos) outPng = outPng.substr(0, dot);
+            outPng += L"." + std::to_wstring(cx) + L".png";
+            if (v233::SavePng(rgba.data(), uint32_t(w), uint32_t(h), outPng)) {
+                wprintf(L"  saved: %s\n", outPng.c_str());
+            }
+        }
         DeleteObject(bmp);
     }
     thumb->Release();
