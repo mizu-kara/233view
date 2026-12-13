@@ -19,6 +19,12 @@ set(V233_CORE_SOURCES
     src/core/src/pdf.cpp
     src/core/src/ai_convert.cpp
     src/core/src/decoder_registry.cpp
+    # 3D（V2.0）：统一 Scene + 软件光栅 + 各格式适配
+    src/core/src/scene3d_load.cpp
+    src/core/src/scene3d_raster.cpp
+    src/core/src/scene3d_fbx.cpp
+    src/core/src/scene3d_gltf.cpp
+    src/core/src/scene3d_obj.cpp
 )
 set(V233_CORE_LIBS windowscodecs ole32 oleaut32 shlwapi)
 
@@ -57,13 +63,13 @@ endif()
 # ------------------------------------------- core（/MD，给看图器与命令行用）
 add_library(v233_core STATIC ${V233_CORE_SOURCES})
 set_target_properties(v233_core PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
-target_include_directories(v233_core PUBLIC src/core/include src/decoder_api)
+target_include_directories(v233_core PUBLIC src/core/include src/decoder_api third_party)
 target_link_libraries(v233_core PUBLIC ${V233_CORE_LIBS} miniz)
 
 # ----------------------------- core（/MT，给 shell 扩展用，不依赖 VC 运行库）
 add_library(v233_core_mt STATIC ${V233_CORE_SOURCES})
 set_target_properties(v233_core_mt PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded" OUTPUT_NAME "v233_core_mt")
-target_include_directories(v233_core_mt PUBLIC src/core/include src/decoder_api)
+target_include_directories(v233_core_mt PUBLIC src/core/include src/decoder_api third_party)
 target_link_libraries(v233_core_mt PUBLIC ${V233_CORE_LIBS} miniz_mt)
 
 # --------------------------------------------------------- 解码器插件（/MT）
@@ -112,6 +118,20 @@ set_target_properties(v233_decoder_svg PROPERTIES
 )
 target_link_libraries(v233_decoder_svg PRIVATE v233_core_mt v233_decoder_api)
 
+# 3D 插件（V2.0）：FBX / glTF / GLB / OBJ / STL
+add_library(v233_decoder_scene3d SHARED
+    src/decoders/scene3d/scene3d_decoder.cpp
+    src/decoders/decoder.def
+)
+set_target_properties(v233_decoder_scene3d PROPERTIES
+    OUTPUT_NAME "v233_decoder_scene3d"
+    PREFIX ""
+    MSVC_RUNTIME_LIBRARY "MultiThreaded"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/decoders"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/decoders"
+)
+target_link_libraries(v233_decoder_scene3d PRIVATE v233_core_mt v233_decoder_api)
+
 # -------------------------------------------------------------- psd_dump
 add_executable(psd_dump src/tools/psd_dump.cpp)
 target_link_libraries(psd_dump PRIVATE v233_core)
@@ -125,6 +145,25 @@ if(MSVC)
     target_compile_definitions(ufbx PRIVATE _CRT_SECURE_NO_WARNINGS)
     set_target_properties(ufbx PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
 endif()
+
+# /MT 版：core_mt（给 shell 扩展与 3D 插件）要静态 CRT，不能混链
+add_library(ufbx_mt STATIC third_party/ufbx/ufbx.c)
+target_include_directories(ufbx_mt PUBLIC third_party/ufbx)
+if(MSVC)
+    target_compile_options(ufbx_mt PRIVATE /W0)
+    target_compile_definitions(ufbx_mt PRIVATE _CRT_SECURE_NO_WARNINGS)
+    set_target_properties(ufbx_mt PROPERTIES
+        MSVC_RUNTIME_LIBRARY "MultiThreaded"
+        OUTPUT_NAME "ufbx_mt")
+endif()
+
+# 3D 适配器（scene3d_*.cpp）需要 ufbx；两份 core 各链对应运行库的那份
+target_link_libraries(v233_core PUBLIC ufbx)
+target_link_libraries(v233_core_mt PUBLIC ufbx_mt)
+
+# ------------------------------------------------------- scene3d_probe
+add_executable(scene3d_probe src/tools/scene3d_probe.cpp)
+target_link_libraries(scene3d_probe PRIVATE v233_core)
 
 # ------------------------------------------------------------- pdf_probe
 add_executable(pdf_probe src/tools/pdf_probe.cpp)

@@ -1,4 +1,4 @@
-﻿; 233view.iss -- Inno Setup script for the 233VIEW installer.
+; 233view.iss -- Inno Setup script for the 233VIEW installer.
 ; User-level install ({localappdata}\Programs), zero UAC (PrivilegesRequired=lowest).
 ; Keep this file PURE ASCII: Inno reads non-UTF8-BOM .iss as ANSI, and the rc/GBk
 ; newline-swallowing family of traps applies to text parsing everywhere.
@@ -120,6 +120,12 @@ Root: HKCU; Subkey: "Software\Classes\.heif\ShellEx\{{e357fccd-a995-4576-b01f-23
 Root: HKCU; Subkey: "Software\Classes\.avif\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.jxr\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.wdp\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+; 3D (V2.0)
+Root: HKCU; Subkey: "Software\Classes\.fbx\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.glb\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.gltf\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.obj\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.stl\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
 
 ; File-type icon (DefaultIcon) for OUR formats only. System formats (png/jpg/...)
 ; already have thumbnails and icons -- overwriting those would be hostile.

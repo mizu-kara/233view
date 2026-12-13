@@ -5,6 +5,8 @@
 
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <cmath>
+
 #include <QPainter>
 #include <QWheelEvent>
 
@@ -20,6 +22,17 @@ CanvasWidget::CanvasWidget(QWidget* parent) : QWidget(parent) {
     setMouseTracking(true);
     setAttribute(Qt::WA_OpaquePaintEvent, false);
     setAutoFillBackground(false);
+}
+
+void CanvasWidget::set3DMode(bool on) {
+    is3d_ = on;
+    if (on) {
+        fitMode_ = true;
+        rotation_ = 0;
+        setCursor(Qt::OpenHandCursor);
+    } else {
+        setCursor(Qt::ArrowCursor);
+    }
 }
 
 void CanvasWidget::setImage(const QImage& image) {
@@ -154,6 +167,12 @@ void CanvasWidget::wheelEvent(QWheelEvent* event) {
     if (image_.isNull()) return;
     const int delta = event->angleDelta().y();
     if (delta == 0) return;
+    if (is3d_) {
+        // 3D：滚轮拉近/推远相机（负号让"上滚=拉近"）
+        emit dollyRequested(float(std::pow(0.9985, delta)));
+        event->accept();
+        return;
+    }
     const double factor = std::pow(1.0015, delta);  // 平滑连续
     setScaleAnchored(scale_ * factor, event->position());
     emit wheelZoomed(scale_);
@@ -170,17 +189,31 @@ void CanvasWidget::mousePressEvent(QMouseEvent* event) {
 }
 
 void CanvasWidget::mouseMoveEvent(QMouseEvent* event) {
-    if (dragging_) {
-        offset_ = dragStartOffset_ + (event->position() - dragStartMouse_);
-        clampOffset();
-        update();
+    if (!dragging_) return;
+    if (is3d_) {
+        // 3D：水平拖拽绕 Y、垂直拖拽抬头/低头。0.4 度/像素，手感接近 Blender。
+        const QPointF d = event->position() - dragStartMouse_;
+        if (d.x() != 0 || d.y() != 0) {
+            emit orbitRequested(float(d.y() * 0.4), float(d.x() * 0.4));
+            dragStartMouse_ = event->position();
+        }
+        return;
     }
+    offset_ = dragStartOffset_ + (event->position() - dragStartMouse_);
+    clampOffset();
+    update();
 }
 
 void CanvasWidget::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
+        const bool was3d = is3d_;
         dragging_ = false;
-        unsetCursor();
+        if (was3d) {
+            setCursor(Qt::OpenHandCursor);
+            emit orbitFinished();  // 让主窗口出全分辨率
+        } else {
+            unsetCursor();
+        }
     }
 }
 

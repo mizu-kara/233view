@@ -83,7 +83,8 @@ if ($ClearCache) {
 
 $exts = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg',
           '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tif', '.tiff',
-          '.ico', '.heic', '.heif', '.avif', '.jxr', '.wdp')
+          '.ico', '.heic', '.heif', '.avif', '.jxr', '.wdp',
+          '.fbx', '.glb', '.gltf', '.obj', '.stl')
 
 $files = Get-ChildItem -LiteralPath $Folder -File -Recurse:$Recurse -ErrorAction SilentlyContinue |
          Where-Object { $exts -contains $_.Extension.ToLower() }

@@ -53,6 +53,7 @@
 #include "canvas_widget.h"
 #include "edge_overlay.h"
 #include "open_with.h"
+#include "v233/scene3d.h"
 #include "i18n.h"
 #include "image_loader.h"
 #include "log.h"
@@ -365,6 +366,50 @@ public:
         stopAnimation();
         v233::log::Info(QStringLiteral("load"),
                          QStringLiteral("开始 %1  page=%2").arg(path).arg(pageIndex));
+
+        // 3D 模型走独立渲染路径：加载 Scene -> 光栅化 -> 走 3D 交互模式
+        {
+            static const QStringList k3dExts = {QStringLiteral("fbx"), QStringLiteral("glb"),
+                                                QStringLiteral("gltf"), QStringLiteral("obj"),
+                                                QStringLiteral("stl")};
+            const QString suffix = QFileInfo(path).suffix().toLower();
+            if (k3dExts.contains(suffix)) {
+                if (tryEnter3DMode(path)) {
+                    current_ = QFileInfo(path).absoluteFilePath();
+                    pageCount_ = 1;
+                    pageIndex_ = 0;
+                    meta_ = ImageMeta{};
+                    meta_.formatName = QString::fromStdString(scene3d_.format);
+                    meta_.layerCount = int(scene3d_.meshes.size());
+                    meta_.note = QString::fromStdString(scene3d_.note);
+                    currentNote_ = meta_.note;
+                    boundsHint_.clear();
+                    if (edgeOverlay_) edgeOverlay_->clearCenter();
+                    setEmptyMode(false);  // 关键：切到画布页，否则一直显示空状态
+                    updateFileLabel();
+                    refreshSidebar();
+                    refreshFilmstrip();
+                    setWindowTitle(tr("233View"));
+                    titleLabel_->setFullText(QFileInfo(path).fileName());
+                    updateOpenWithAction();
+                    QStringList bits;
+                    bits << meta_.formatName;
+                    bits << tr("%1 三角形").arg(scene3d_.triangle_count);
+                    bits << tr("%1 网格").arg(scene3d_.meshes.size());
+                    if (scene3d_.missing_textures > 0) {
+                        bits << tr("%1 张贴图未找到").arg(scene3d_.missing_textures);
+                    }
+                    infoLabel_->setObjectName(QStringLiteral("StatusInfo"));
+                    infoLabel_->setText(bits.join(QStringLiteral(" · ")));
+                    v233::log::Info(QStringLiteral("3d"),
+                                    QStringLiteral("已进入 3D 视图 %1").arg(path));
+                    return;
+                }
+            } else {
+                leave3DMode();
+            }
+        }
+
         // 解码是同步的，大文件会卡住主线程。只对预估慢的文件挂「正在解码」，
         // 小文件瞬间完成——闪一下反而比没有更糟（06 §5.7 的 200ms 意图）。
         const bool slowGuess = QFileInfo(path).size() > 24LL * 1024 * 1024;
@@ -458,6 +503,71 @@ public:
                              .arg(meta.note.isEmpty() ? QString() : QStringLiteral("  [%1]").arg(meta.note)));
 
         if (meta.formatName == QStringLiteral("AI")) startBoundsProbe(current_);
+    }
+
+    // ---------------------------------------------------------- 3D（V2.0）
+    // 3D 不走向量/位图解码，而是：加载 Scene -> 每次视角变化重渲染成图。
+    // 拖拽时降分辨率保证跟手，松手出全分辨率（docs/16 §5）。
+    bool is3d_ = false;
+    v233::scene3d::Scene scene3d_;
+    v233::scene3d::Camera cam3d_;
+
+    void renderScene3D(bool interactive) {
+        if (!is3d_) return;
+        const QSize sz = canvas_->size();
+        if (sz.width() < 16 || sz.height() < 16) return;
+        const double dpr = canvas_->devicePixelRatioF();
+        const double k = interactive ? 0.55 : 1.0;
+        const uint32_t w = uint32_t(qMax(64, int(sz.width() * dpr * k)));
+        const uint32_t h = uint32_t(qMax(64, int(sz.height() * dpr * k)));
+
+        v233::scene3d::RenderOptions opt;
+        opt.width = w;
+        opt.height = h;
+        opt.bg_rgba = nullptr;  // 透明底，画布会画棋盘格
+        std::vector<uint8_t> bgra;
+        std::string err;
+        if (!v233::scene3d::Render(scene3d_, cam3d_, opt, bgra, &err)) {
+            v233::log::Warn(QStringLiteral("3d"), QString::fromStdString(err));
+            return;
+        }
+        // Qt 的 ARGB32 在小端机上内存布局正好是 BGRA，直接拷
+        QImage img(int(w), int(h), QImage::Format_ARGB32);
+        std::memcpy(img.bits(), bgra.data(), size_t(w) * size_t(h) * 4);
+        img.setDevicePixelRatio(dpr);
+        canvas_->updateFrame(img);
+    }
+
+    // 尝试进入 3D 模式；不是 3D 或不支持则返回 false
+    bool tryEnter3DMode(const QString& path) {
+        std::string serr;
+        scene3d_.clear();
+        if (!v233::scene3d::LoadScene(path.toStdWString().c_str(), scene3d_, &serr)) {
+            v233::log::Warn(QStringLiteral("3d"),
+                            QStringLiteral("%1: %2").arg(path, QString::fromStdString(serr)));
+            return false;
+        }
+        is3d_ = true;
+        cam3d_ = v233::scene3d::Camera{};
+        canvas_->set3DMode(true);
+        // 画布此刻还没完成布局（尺寸是旧值），延迟一拍再取景与渲染，
+        // 否则会按 100x64 这种脏尺寸出图（和普通图片"fit 算出 2%"同源）。
+        QTimer::singleShot(0, this, [this] {
+            if (!is3d_) return;
+            const float aspect = canvas_->height() > 0
+                                     ? float(canvas_->width()) / float(canvas_->height())
+                                     : 1.0f;
+            v233::scene3d::FrameScene(scene3d_, cam3d_, aspect);
+            renderScene3D(false);
+        });
+        return true;
+    }
+
+    void leave3DMode() {
+        if (!is3d_) return;
+        is3d_ = false;
+        scene3d_.clear();
+        canvas_->set3DMode(false);
     }
 
     // 「用编辑器打开」：按当前文件后缀找对应编辑器并启动。
@@ -709,6 +819,7 @@ private:
         edgeOverlay_ = new v233::EdgeOverlay(content_);
         edgeOverlay_->setGeometry(content_->rect());
         content_->installEventFilter(this);
+        if (canvas_) canvas_->installEventFilter(this);
         connect(edgeOverlay_, &v233::EdgeOverlay::retryRequested, this, [this] {
             if (!current_.isEmpty()) loadPath(current_, qMax(0, pageIndex_));
         });
@@ -730,6 +841,28 @@ private:
         zoomHudHide_->setInterval(hudMs > 0 ? hudMs : 1100);
         connect(zoomHudHide_, &QTimer::timeout, this, [this] { fadeZoomHud(); });
         connect(canvas_, &CanvasWidget::wheelZoomed, this, [this](double s) { showZoomHud(s); });
+
+        // 3D 交互：拖拽旋转 / 滚轮推拉（都只在 is3d_ 时发出）
+        connect(canvas_, &CanvasWidget::orbitRequested, this,
+                [this](float dYaw, float dPitch) {
+                    if (!is3d_) return;
+                    cam3d_.yaw += dYaw * 3.14159265f / 180.0f;
+                    cam3d_.pitch += dPitch * 3.14159265f / 180.0f;
+                    // 限制俯仰，避免翻到背面后上下颠倒
+                    const float lim = 1.45f;
+                    cam3d_.pitch = qBound(-lim, cam3d_.pitch, lim);
+                    renderScene3D(true);  // 拖拽中降分辨率
+                });
+        connect(canvas_, &CanvasWidget::dollyRequested, this, [this](float factor) {
+            if (!is3d_) return;
+            cam3d_.distance *= factor;
+            const float r = scene3d_.bounds.radius();
+            cam3d_.distance = qBound(r * 0.25f, cam3d_.distance, r * 40.0f);
+            renderScene3D(true);
+        });
+        connect(canvas_, &CanvasWidget::orbitFinished, this, [this] {
+            if (is3d_) renderScene3D(false);  // 松手出全分辨率
+        });
 
         sidebar_ = buildSidebar(central);
         contentRow->addWidget(sidebar_);
@@ -1618,6 +1751,10 @@ private:
         // 边缘状态覆盖层跟随内容区尺寸（它没有布局管理，靠这里同步）
         if (content_ && obj == content_ && ev->type() == QEvent::Resize) {
             if (edgeOverlay_) edgeOverlay_->setGeometry(content_->rect());
+        }
+        // 3D 视图跟随画布尺寸重渲染（窗口拉伸/侧栏开关都会触发）
+        if (canvas_ && obj == canvas_ && ev->type() == QEvent::Resize && is3d_) {
+            renderScene3D(false);
         }
         if (stripScroll_ && obj == stripScroll_ && ev->type() == QEvent::Wheel) {
             auto* we = static_cast<QWheelEvent*>(ev);

@@ -34,7 +34,8 @@ $dllPath = (Resolve-Path -LiteralPath $Dll).Path
 
 # File-type icons (DefaultIcon) for OUR formats only -- never overwrite system
 # formats such as .png/.jpg, which already have thumbnails and icons.
-$OWN_FORMATS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg')
+$OWN_FORMATS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg', 
+                    '.fbx', '.glb', '.gltf', '.obj', '.stl')
 $iconsDir = Join-Path (Split-Path -Parent $dllPath) 'icons'
 
 if ($Unregister) {
