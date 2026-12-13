@@ -6,6 +6,9 @@ dist/
 # ---- generated test fixtures ----
 tests/fixtures/syn/_out/
 
+# ---- local 3D test samples (user assets, not for the repo) ----
+samples-3d/
+
 # ---- logs & temp ----
 *.log
 *.tmp

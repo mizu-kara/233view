@@ -91,9 +91,12 @@ Vec3 EyeFromCamera(const Camera& cam) {
 // 双线性采样（越界 clamp）
 void SampleTexture(const Material& mat, float u, float v, float out_rgb[3]) {
     if (!mat.has_texture()) {
-        out_rgb[0] = mat.base_color[0];
-        out_rgb[1] = mat.base_color[1];
-        out_rgb[2] = mat.base_color[2];
+        // 没有贴图就是「白模」：统一用中性白，靠光照表现形状。
+        // 需求方定的策略——同文件夹里找不到贴图时不要用材质色（很多 FBX
+        // 的 baseColor 是暗灰或脏色，渲染出来一片糊），白模最清楚。
+        out_rgb[0] = 1.0f;
+        out_rgb[1] = 1.0f;
+        out_rgb[2] = 1.0f;
         return;
     }
     // 环绕
@@ -222,11 +225,11 @@ bool Render(const Scene& scene, const Camera& cam_in, const RenderOptions& opt,
     // 深度缓冲（越大越远）
     std::vector<float> depth(size_t(W) * H, 1e30f);
 
-    // 两盏方向光（主光 + 补光）+ 环境光，够看清形状与颜色即可
-    const Vec3 lightDir[2] = {Normalize(Vec3{0.45f, 0.80f, 0.55f}),
-                              Normalize(Vec3{-0.60f, 0.25f, -0.45f})};
-    const float lightInt[2] = {0.78f, 0.30f};
-    const float ambient = 0.32f;
+    // 光照预算：白模要「亮处接近纯白、暗处明显灰」才有立体感。
+    // 总增益必须压到 1.0 出头，否则整片过曝糊成一个白块（实测 1.76 就是这样）。
+    const Vec3 lightDir[2] = {Normalize(Vec3{0.42f, 0.82f, 0.52f}),
+                              Normalize(Vec3{-0.62f, 0.28f, -0.42f})};
+    const float lightInt[2] = {0.18f, 0.06f};
 
     const Vec3 viewDirCam = Normalize(Sub(cam.target, eye));
 
@@ -339,15 +342,18 @@ bool Render(const Scene& scene, const Camera& cam_in, const RenderOptions& opt,
                     float base[3];
                     SampleTexture(m, u, v, base);
 
-                    // Lambert：两盏方向光 + 环境
-                    float lit = ambient;
+                    // 白模用半球光照：法线朝上偏亮、朝下偏暗，过渡柔和，
+                    // 不像纯方向光那样在低模上出斑。方向光取绝对值（双面），
+                    // 模型有翻转面时也不会出现死黑。
+                    const float hemi = 0.30f + 0.40f * (0.5f + 0.5f * n.y);  // 0.30..0.70
+                    float lit = hemi;
                     for (int li = 0; li < 2; ++li) {
-                        const float ndl = Dot(n, lightDir[li]);
-                        if (ndl > 0) lit += ndl * lightInt[li];
+                        const float ndl = std::fabs(Dot(n, lightDir[li]));
+                        lit += ndl * lightInt[li];
                     }
-                    // 轻微边缘提亮，避免暗部糊成一片
+                    // 轻微边缘提亮，让轮廓更清楚
                     const float rim = std::pow(1.0f - Clamp01(std::fabs(Dot(n, viewDirCam))), 2.0f);
-                    lit += rim * 0.08f;
+                    lit += rim * 0.06f;
 
                     const float alpha = m.base_color[3];
                     uint8_t* dst = &out_bgra[di * 4];

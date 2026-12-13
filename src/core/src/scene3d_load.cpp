@@ -146,6 +146,48 @@ bool LoadStl(const std::wstring& path, Scene& out, std::string* error) {
 
 }  // namespace
 
+namespace {
+
+// 修复法线方向：顶点法线若与所属面的几何法线反向，说明模型法线数据不一致
+// （常见于从别的引擎导出的资产）。白模渲染时这种不一致会直接表现为
+// 「表面一片明暗斑块」，所以加载时统一修一次。
+// 只翻转真正反向的，平滑法线（与面法线同侧但有小夹角）保持不动。
+void FixNormalDirections(Scene& scene) {
+    for (Mesh& mesh : scene.meshes) {
+        const size_t vcount = mesh.vertex_count();
+        if (mesh.normals.size() != mesh.positions.size() || vcount == 0) continue;
+        const size_t triCount = mesh.indices.size() / 3;
+        for (size_t t = 0; t < triCount; ++t) {
+            const uint32_t i0 = mesh.indices[t * 3];
+            const uint32_t i1 = mesh.indices[t * 3 + 1];
+            const uint32_t i2 = mesh.indices[t * 3 + 2];
+            if (i0 >= vcount || i1 >= vcount || i2 >= vcount) continue;
+            const float* p0 = &mesh.positions[i0 * 3];
+            const float* p1 = &mesh.positions[i1 * 3];
+            const float* p2 = &mesh.positions[i2 * 3];
+            const float ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+            const float vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+            float fx = uy * vz - uz * vy;
+            float fy = uz * vx - ux * vz;
+            float fz = ux * vy - uy * vx;
+            const float len = std::sqrt(fx * fx + fy * fy + fz * fz);
+            if (len < 1e-12f) continue;  // 退化三角形
+            fx /= len; fy /= len; fz /= len;
+            for (uint32_t idx : {i0, i1, i2}) {
+                float* n = &mesh.normals[idx * 3];
+                const float d = n[0] * fx + n[1] * fy + n[2] * fz;
+                if (d < 0.0f) {
+                    n[0] = -n[0];
+                    n[1] = -n[1];
+                    n[2] = -n[2];
+                }
+            }
+        }
+    }
+}
+
+}  // namespace
+
 bool Is3DExtension(const std::string& ext) {
     return ext == "fbx" || ext == "glb" || ext == "gltf" || ext == "obj" || ext == "stl";
 }
@@ -187,6 +229,8 @@ bool LoadScene(const wchar_t* path, Scene& out, std::string* error) {
         if (out.empty()) {
             if (error) *error = "no geometry in file";
             ok = false;
+        } else {
+            FixNormalDirections(out);  // 白模下法线不一致会变成明暗斑块
         }
     }
     return ok;
