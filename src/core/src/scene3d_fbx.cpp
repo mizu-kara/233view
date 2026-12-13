@@ -217,24 +217,26 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
                 mesh.transform = outM;
             }
 
-            const size_t vcount = um->num_vertices;
+            // FBX normals and UVs are indexed per polygon corner, not per
+            // position. Keep each corner separate to preserve seams and hard edges.
+            const size_t vcount = um->num_indices;
             mesh.positions.resize(vcount * 3);
             mesh.normals.resize(vcount * 3);
             const bool hasUv = um->vertex_uv.exists;
             if (hasUv) mesh.uvs.resize(vcount * 2);
 
             for (size_t v = 0; v < vcount; ++v) {
-                const ufbx_vec3 p = um->vertices.data[v];
+                const ufbx_vec3 p = ufbx_get_vertex_vec3(&um->vertex_position, v);
                 mesh.positions[v * 3 + 0] = float(p.x);
                 mesh.positions[v * 3 + 1] = float(p.y);
                 mesh.positions[v * 3 + 2] = float(p.z);
-                const ufbx_vec3 n = um->vertex_normal.exists ? um->vertex_normal.values.data[v]
+                const ufbx_vec3 n = um->vertex_normal.exists ? ufbx_get_vertex_vec3(&um->vertex_normal, v)
                                                              : ufbx_vec3{0, 1, 0};
                 mesh.normals[v * 3 + 0] = float(n.x);
                 mesh.normals[v * 3 + 1] = float(n.y);
                 mesh.normals[v * 3 + 2] = float(n.z);
                 if (hasUv) {
-                    const ufbx_vec2 t = um->vertex_uv.values.data[v];
+                    const ufbx_vec2 t = ufbx_get_vertex_vec2(&um->vertex_uv, v);
                     mesh.uvs[v * 2 + 0] = float(t.x);
                     mesh.uvs[v * 2 + 1] = float(t.y);
                 }
@@ -247,9 +249,9 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
                 if (face.num_indices < 3) continue;
                 const size_t begin = face.index_begin;
                 for (uint32_t k = 1; k + 1 < face.num_indices; ++k) {
-                    mesh.indices.push_back(um->vertex_indices.data[begin]);
-                    mesh.indices.push_back(um->vertex_indices.data[begin + k]);
-                    mesh.indices.push_back(um->vertex_indices.data[begin + k + 1]);
+                    mesh.indices.push_back(uint32_t(begin));
+                    mesh.indices.push_back(uint32_t(begin + k));
+                    mesh.indices.push_back(uint32_t(begin + k + 1));
                 }
             }
             if (mesh.indices.empty()) continue;

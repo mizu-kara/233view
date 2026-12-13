@@ -178,7 +178,10 @@ int wmain(int argc, wchar_t** argv) {
     std::printf("head        : %zu bytes (of %llu), path=%s\n", head.size(),
                 static_cast<unsigned long long>(fileSize), noPath ? "no" : "yes");
 
-    const v233_decoder_v1* dec = v233::plugin::PickFor(head.data(), head.size());
+    // 与缩略图宿主保持一致：有路径时按扩展名优先，回退 head 嗅探。
+    // （只按 head 的话 OBJ 和二进制 STL 永远选不中，测试结论会失真。）
+    const v233_decoder_v1* dec = v233::plugin::PickForPath(
+        noPath ? nullptr : file.c_str(), head.data(), head.size());
     if (!dec) {
         std::printf("no decoder claims this file\n");
         CoUninitialize();

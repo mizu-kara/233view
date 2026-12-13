@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <mutex>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -130,6 +131,35 @@ const std::vector<LoadedDecoder>& All() { return g_decoders; }
 
 const std::vector<std::wstring>& Failures() { return g_failures; }
 
+// 插件声明的扩展名列表里是否有 ext（分号分隔，小写无点）
+bool ExtensionDeclared(const char* list, const char* ext) {
+    if (!list || !ext || !*ext) return false;
+    const size_t extLen = std::strlen(ext);
+    const char* p = list;
+    while (*p) {
+        const char* semi = std::strchr(p, ';');
+        const size_t len = semi ? size_t(semi - p) : std::strlen(p);
+        if (len == extLen && _strnicmp(p, ext, len) == 0) return true;
+        if (!semi) break;
+        p = semi + 1;
+    }
+    return false;
+}
+
+// 从路径里取小写扩展名（非 ASCII 直接放弃，交给 head 嗅探）
+bool LowerExtOf(const wchar_t* path, char* out, size_t outCap) {
+    if (!path || !out || outCap < 2) return false;
+    const wchar_t* dot = wcsrchr(path, L'.');
+    if (!dot || !dot[1]) return false;
+    size_t k = 0;
+    for (const wchar_t* c = dot + 1; *c && k + 1 < outCap; ++c) {
+        if (*c > 127) return false;
+        out[k++] = char(tolower(int(*c)));
+    }
+    out[k] = '\0';
+    return k > 0;
+}
+
 const v233_decoder_v1* PickFor(const uint8_t* head, size_t n) {
     if (!head || n == 0) return nullptr;
     const v233_decoder_v1* best = nullptr;
@@ -147,6 +177,24 @@ const v233_decoder_v1* PickFor(const uint8_t* head, size_t n) {
         }
     }
     return best;
+}
+
+// 有路径时优先按扩展名选（插件声明了 extensions）。
+// 为什么需要这个：PickFor 只拿得到文件头，而 OBJ 是纯文本、二进制 STL 的
+// 80 字节头是导出器名字——两者都没法靠嗅探可靠识别。宿主在
+// IInitializeWithFile 路径下是有文件名的，按扩展名匹配才是正解。
+// 只在扩展名没命中时才回退到 head 嗅探，避免误伤。
+const v233_decoder_v1* PickForPath(const wchar_t* path, const uint8_t* head, size_t n) {
+    if (path && *path) {
+        char ext[16] = {0};
+        if (LowerExtOf(path, ext, sizeof(ext))) {
+            std::lock_guard<std::mutex> lock(g_lock);
+            for (const auto& d : g_decoders) {
+                if (ExtensionDeclared(d.api->extensions, ext)) return d.api;
+            }
+        }
+    }
+    return PickFor(head, n);
 }
 
 std::wstring AllExtensions() {

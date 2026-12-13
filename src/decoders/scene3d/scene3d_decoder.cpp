@@ -33,7 +33,31 @@ int SniffScore(const uint8_t* head, size_t n) {
     if (std::memcmp(head, "glTF", 4) == 0) return 95;
     // ASCII glTF 的 JSON 头
     if (n >= 20 && std::memcmp(head, "{\"asset\"", 8) == 0) return 40;
-    if (n >= 5 && std::memcmp(head, "solid", 5) == 0) return 30;  // ASCII STL（与其它混淆时低分）
+    // ASCII STL
+    if (n >= 5 && std::memcmp(head, "solid", 5) == 0) return 30;
+
+    // OBJ 是纯文本：扫前 4KB 找标志性关键字。只在"看起来像文本"时才判，
+    // 避免把二进制文件误认成 OBJ。
+    const size_t probe = n < 4096 ? n : 4096;
+    bool printable = true;
+    for (size_t i = 0; i < probe; ++i) {
+        const uint8_t c = head[i];
+        if (c == 0) { printable = false; break; }          // NUL 说明是二进制
+        if (c < 9 || (c > 13 && c < 32)) { printable = false; break; }
+    }
+    if (printable) {
+        const std::string text(reinterpret_cast<const char*>(head), probe);
+        // 行首关键字（带前导换行或文件开头）
+        auto hasLine = [&](const char* kw) {
+            const size_t len = std::strlen(kw);
+            if (text.compare(0, len, kw) == 0) return true;
+            std::string pat = std::string("\n") + kw;
+            return text.find(pat) != std::string::npos;
+        };
+        if (hasLine("v ") || hasLine("f ") || hasLine("mtllib ") || hasLine("usemtl ")) {
+            return 45;  // OBJ 特征（很低的分，只够赢过"无人认领"）
+        }
+    }
     return 0;
 }
 

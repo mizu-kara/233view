@@ -374,7 +374,10 @@ public:
 
         EnsureDecoders();
 
-        const v233_decoder_v1* decoder = v233::plugin::PickFor(head_.data(), head_.size());
+        // 用路径优先选取：OBJ 是纯文本、二进制 STL 的头是导出器名字，
+        // 只靠 head 嗅探认不出来（实测 test.obj / test.stl 会落到 WIC 并失败）。
+        const v233_decoder_v1* decoder = v233::plugin::PickForPath(
+            path_.empty() ? nullptr : path_.c_str(), head_.data(), head_.size());
         if (!decoder) {
             // 没有插件认领：走 WIC（PNG / JPG / GIF / BMP / TIFF / ICO / HEIC …）
             // 这样这类格式也能带上角标 —— 之前它们是 Windows 自己出图，我们插不上手。

@@ -345,7 +345,7 @@ bool Render(const Scene& scene, const Camera& cam_in, const RenderOptions& opt,
                     // 白模用半球光照：法线朝上偏亮、朝下偏暗，过渡柔和，
                     // 不像纯方向光那样在低模上出斑。方向光取绝对值（双面），
                     // 模型有翻转面时也不会出现死黑。
-                    const float hemi = 0.30f + 0.40f * (0.5f + 0.5f * n.y);  // 0.30..0.70
+                    const float hemi = 0.38f + 0.32f * (0.5f + 0.5f * n.y);  // 0.38..0.70
                     float lit = hemi;
                     for (int li = 0; li < 2; ++li) {
                         const float ndl = std::fabs(Dot(n, lightDir[li]));
