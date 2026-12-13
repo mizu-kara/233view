@@ -14,6 +14,7 @@ namespace ui {
 // 工具栏图标：渲染后按 color 重新着色（主题切换时重新取）
 QPixmap ToolbarPixmap(const QString& name, int size, uint32_t color);
 QIcon ToolbarIcon(const QString& name, int size, uint32_t color);
+QPixmap SettingsNavPixmap(const QString& name, int size, uint32_t color);
 
 // 窗口按钮图标（最小化/最大化/还原/关闭）
 

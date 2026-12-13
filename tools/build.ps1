@@ -1,4 +1,4 @@
-﻿# build.ps1 -- one-shot build for 233View
+# build.ps1 -- one-shot build for 233View
 #
 # Two toolchain gotchas baked into this script:
 #   1. VSLANG=1033 is mandatory. CMake cannot parse the localized MSVC /showIncludes
@@ -123,6 +123,43 @@ if (Test-Path $wikiSrc) {
 } else {
     Write-Output "WARN: wiki\ missing (Settings -> Wiki will show the missing-content state)"
 }
+
+# ---- third-party licenses -------------------------------------------------
+# The About page's "view full licenses" button opens <exe>\licenses. Without this
+# staging step that folder never existed and the button silently did nothing --
+# while Lucide's ISC and Qt's LGPL both REQUIRE the notice to ship with binaries.
+$licDst = Join-Path $dist 'licenses'
+New-Item -ItemType Directory -Force -Path $licDst | Out-Null
+
+# PDFium ships a whole directory of bundled third-party notices
+$pdfLic = Join-Path $root 'third_party\pdfium\licenses'
+if (Test-Path $pdfLic) {
+    $pdfOut = Join-Path $licDst 'pdfium'
+    New-Item -ItemType Directory -Force -Path $pdfOut | Out-Null
+    Get-ChildItem $pdfLic -File | ForEach-Object { Copy-IfPossible $_.FullName $pdfOut }
+}
+Copy-IfPossible (Join-Path $root 'third_party\pdfium\LICENSE') (Join-Path $licDst 'pdfium-LICENSE.txt')
+Copy-IfPossible (Join-Path $root 'third_party\ufbx\LICENSE') (Join-Path $licDst 'ufbx.txt')
+Copy-IfPossible (Join-Path $root 'resources\icons\settings\LICENSE') (Join-Path $licDst 'lucide.txt')
+Copy-IfPossible (Join-Path $root 'resources\licenses\lgpl-3.0.txt') (Join-Path $licDst 'lgpl-3.0.txt')
+Copy-IfPossible (Join-Path $root 'resources\licenses\gpl-3.0.txt') (Join-Path $licDst 'gpl-3.0.txt')
+
+# 一份索引，说明每个组件是什么许可、全文在哪
+$readme = @"
+233VIEW third-party licenses
+============================
+
+Qt 6 (dynamic linking)          LGPL-3.0    lgpl-3.0.txt, gpl-3.0.txt
+  Qt is used unmodified and dynamically linked; you may replace the Qt DLLs
+  in this folder with your own compatible build. Sources: https://download.qt.io/
+PDFium                          BSD-3-Clause  pdfium-LICENSE.txt (+ pdfium/)
+  PDFium bundles further components; see the pdfium/ subfolder.
+miniz                           public domain / MIT (see miniz.h header)
+ufbx                            MIT          ufbx.txt
+Lucide icons                    ISC / MIT    lucide.txt
+233VIEW own code                MIT          see LICENSE in the install folder
+"@
+[IO.File]::WriteAllText((Join-Path $licDst 'README.txt'), $readme, [Text.UTF8Encoding]::new($false))
 
 # branding.ini - distribution branding (about page values; edit per channel;
 # missing file falls back to compiled defaults). Keep comments ASCII-only in

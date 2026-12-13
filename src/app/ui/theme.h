@@ -12,14 +12,16 @@
 class QApplication;
 
 namespace v233 {
+namespace cfg { enum class ThemeMode; }
 namespace ui {
 
 // 三态：跟随系统 / 深色 / 浅色（跟随系统读 Qt 的 colorScheme，Windows 改主题就能收到）
-enum class Mode { System, Dark, Light };
+enum class Mode { System, Dark, Light, Pink };
 
 Mode CurrentMode();      // 配置值（可能是 System）
 bool IsDark();           // 解析后的实际主题
 void SetMode(Mode mode);
+void SetMode(cfg::ThemeMode preference);
 void ToggleMode();
 
 const Theme& Current();

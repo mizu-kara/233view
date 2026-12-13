@@ -64,6 +64,7 @@ $lines.Add('')
 $colorNames = New-Object System.Collections.Generic.List[string]
 $darkVals = New-Object System.Collections.Generic.List[string]
 $lightVals = New-Object System.Collections.Generic.List[string]
+$pinkVals = New-Object System.Collections.Generic.List[string]
 
 foreach ($p in $t.color.PSObject.Properties) {
     if ($p.Value.'$type' -ne 'color') { continue }
@@ -71,6 +72,9 @@ foreach ($p in $t.color.PSObject.Properties) {
     $colorNames.Add($name)
     $darkVals.Add(('0x{0:X8}u' -f (ToArgb $p.Value.dark)))
     $lightVals.Add(('0x{0:X8}u' -f (ToArgb $p.Value.light)))
+    $pink = $p.Value.pink
+    if (-not $pink) { $pink = $p.Value.light }
+    $pinkVals.Add(('0x{0:X8}u' -f (ToArgb $pink)))
 }
 
 $lines.Add('// Colors are 0xAARRGGBB.')
@@ -90,6 +94,7 @@ function EmitTheme([string]$ident, [string]$label, $vals) {
 
 EmitTheme 'kDark' 'dark' $darkVals
 EmitTheme 'kLight' 'light' $lightVals
+EmitTheme 'kPink' 'pink' $pinkVals
 
 # ------------------------------------------------------- dimensions (int)
 # Collect px values from color / space / radius / size / font.

@@ -1,5 +1,7 @@
 #include "settings_window.h"
 
+#include <iterator>
+
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QClipboard>
@@ -153,13 +155,14 @@ protected:
 // 导航项：选中态/悬停态自己画，避免落到系统强调色的按钮外观
 class NavButton : public QAbstractButton {
 public:
-    explicit NavButton(const QString& text, QWidget* parent = nullptr)
-        : QAbstractButton(parent), text_(text) {
+    explicit NavButton(const QString& text, const QString& iconName, QWidget* parent = nullptr)
+        : QAbstractButton(parent), iconName_(iconName) {
+        setText(text);
         setCheckable(true);
         setCursor(Qt::PointingHandCursor);
         setFocusPolicy(Qt::StrongFocus);
     }
-    void setLabel(const QString& t) { text_ = t; update(); }
+    void setLabel(const QString& t) { setText(t); }
 
 protected:
     void paintEvent(QPaintEvent*) override {
@@ -184,10 +187,18 @@ protected:
             p.drawRoundedRect(QRectF(rect()), dim::radius_control, dim::radius_control);
         }
 
+        const int iconSize = dim::size_settings_nav_icon;
+        if (icon_.isNull() || iconColor_ != fg) {
+            icon_ = ui::SettingsNavPixmap(iconName_, iconSize, fg.rgba());
+            iconColor_ = fg;
+        }
+        p.drawPixmap(dim::size_settings_nav_icon_inset, (height() - iconSize) / 2, icon_);
+
         p.setFont(UiFont(dim::font_size_body_lg, static_cast<QFont::Weight>(weight)));
         p.setPen(fg);
-        p.drawText(rect().adjusted(40, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft,
-                   fontMetrics().elidedText(text_, Qt::ElideRight, width() - 48));
+        const QRect label = rect().adjusted(dim::size_settings_nav_text_inset, 0, -dim::space_sm, 0);
+        p.drawText(label, Qt::AlignVCenter | Qt::AlignLeft,
+                   p.fontMetrics().elidedText(text(), Qt::ElideRight, label.width()));
 
         if (hasFocus()) {
             p.setPen(QPen(ui::C(isChecked() ? th.text_on_accent : th.border_focus), 2));
@@ -198,7 +209,9 @@ protected:
     }
 
 private:
-    QString text_;
+    QString iconName_;
+    QPixmap icon_;
+    QColor iconColor_;
 };
 
 // ------------------------------------------------------------------ 控件
@@ -251,11 +264,13 @@ protected:
     }
 };
 
-// 主题三选卡（跟随系统 / 深色 / 浅色）
+// 主题选择卡按 ThemeMode 顺序排列。
 class ThemePicker : public QWidget {
+    static constexpr int kThemeCount = int(ThemeMode::Pink) + 1;
+    static constexpr int kPreviewStep = 90;
 public:
     explicit ThemePicker(QWidget* parent = nullptr) : QWidget(parent) {
-        setFixedSize(76 * 3 + 28, 60 + 6 + 16);
+        setFixedSize(kPreviewStep * (kThemeCount - 1) + 76, 60 + 6 + 16);
         setFocusPolicy(Qt::StrongFocus);
         setCursor(Qt::PointingHandCursor);
     }
@@ -267,27 +282,26 @@ protected:
         const ui::Theme& t = ui::Current();
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, true);
-        const QString labels[3] = {T("AP-1o1"), T("AP-1o2"), T("AP-1o3")};
+        const QString labels[kThemeCount] = {T("AP-1o1"), T("AP-1o2"), T("AP-1o3"), T("AP-1o4")};
+        const ui::Theme* previews[kThemeCount] = {nullptr, &ui::kDark, &ui::kLight, &ui::kPink};
 
-        for (int i = 0; i < 3; ++i) {
-            const QRectF box(i * 90.0, 0, 76, 60);
+        for (int i = 0; i < kThemeCount; ++i) {
+            const QRectF box(i * kPreviewStep, 0, 76, 60);
             const bool sel = (i == sel_);
 
             QPainterPath clip;
             clip.addRoundedRect(box, dim::radius_panel, dim::radius_panel);
             p.save();
             p.setClipPath(clip);
-            if (i == 0) {  // 跟随系统：左右各一半的示意
-                p.fillRect(QRectF(box.left(), box.top(), 38, 60), QColor(0x20, 0x20, 0x22));
-                p.fillRect(QRectF(box.left() + 38, box.top(), 38, 60), QColor(0xEC, 0xEC, 0xEE));
-                p.fillRect(QRectF(box.left(), box.top(), 38, 11), QColor(0x26, 0x26, 0x2A));
-                p.fillRect(QRectF(box.left() + 38, box.top(), 38, 11), QColor(0xFF, 0xFF, 0xFF));
-            } else if (i == 1) {
-                p.fillRect(box, QColor(0x20, 0x20, 0x22));
-                p.fillRect(QRectF(box.left(), box.top(), 76, 11), QColor(0x26, 0x26, 0x2A));
+            const auto paintPreview = [&](const QRectF& area, const ui::Theme& preview) {
+                p.fillRect(area, ui::C(preview.bg_canvas));
+                p.fillRect(QRectF(area.x(), area.y(), area.width(), 11), ui::C(preview.bg_raised));
+            };
+            if (i == 0) {
+                paintPreview(QRectF(box.x(), box.y(), 38, box.height()), ui::kDark);
+                paintPreview(QRectF(box.x() + 38, box.y(), 38, box.height()), ui::kLight);
             } else {
-                p.fillRect(box, QColor(0xEC, 0xEC, 0xEE));
-                p.fillRect(QRectF(box.left(), box.top(), 76, 11), QColor(0xFF, 0xFF, 0xFF));
+                paintPreview(box, *previews[i]);
             }
             p.restore();
 
@@ -313,14 +327,14 @@ protected:
     }
 
     void mousePressEvent(QMouseEvent* e) override {
-        const int i = qBound(0, int(e->position().x()) / 90, 2);
+        const int i = qBound(0, int(e->position().x()) / kPreviewStep, kThemeCount - 1);
         if (onPick) onPick(i);
     }
 
     void keyPressEvent(QKeyEvent* e) override {
         if (e->key() == Qt::Key_Left && sel_ > 0 && onPick) {
             onPick(sel_ - 1);
-        } else if (e->key() == Qt::Key_Right && sel_ < 2 && onPick) {
+        } else if (e->key() == Qt::Key_Right && sel_ < kThemeCount - 1 && onPick) {
             onPick(sel_ + 1);
         } else {
             QWidget::keyPressEvent(e);
@@ -706,9 +720,12 @@ QWidget* SettingsWindow::buildNav() {
     lay->setSpacing(4);
 
     // 顺序见 docs/07 §4.8 / docs/08 §1.3：通用 / 默认程序 / 打开方式 / 百科 / 缓存 / 快捷键 / 关于
-    static const char* kIds[7] = {"W-2", "W-4", "OW-0", "W-11", "W-3", "W-5", "W-6"};
-    for (int i = 0; i < 7; ++i) {
-        auto* b = new NavButton(T(kIds[i]), nav);
+    static constexpr struct { const char* label; const char* icon; } kNav[] = {
+        {"W-2", "sliders-horizontal"}, {"W-4", "app-window"}, {"OW-0", "folder-open"},
+        {"W-11", "book-open"}, {"W-3", "database"}, {"W-5", "keyboard"}, {"W-6", "info"},
+    };
+    for (int i = 0; i < int(std::size(kNav)); ++i) {
+        auto* b = new NavButton(T(kNav[i].label), QString::fromLatin1(kNav[i].icon), nav);
         b->setObjectName(QStringLiteral("NavItem"));
         b->setFixedHeight(dim::size_settings_nav_item_h);
         connect(b, &QAbstractButton::clicked, this, [this, i] { setPage(i); });
@@ -913,11 +930,9 @@ QWidget* SettingsWindow::buildPageGeneral() {
 
 void SettingsWindow::applyThemeChoice(int index) {
     Config& c = Config::Get();
-    c.theme = index == 1 ? ThemeMode::Dark : index == 2 ? ThemeMode::Light : ThemeMode::Follow;
+    c.theme = static_cast<ThemeMode>(index);
     c.Save();
-    ui::SetMode(c.theme == ThemeMode::Dark    ? ui::Mode::Dark
-                : c.theme == ThemeMode::Light ? ui::Mode::Light
-                                              : ui::Mode::System);
+    ui::SetMode(c.theme);
     if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) ui::Apply(*app);
     if (onTheme_) onTheme_();
     rebuild();
@@ -1648,7 +1663,8 @@ QWidget* SettingsWindow::buildPageAbout() {
         const char* lic;
     };
     static const LicRow kLic[] = {
-        {"Qt 6", "LGPL-3.0"}, {"PDFium", "BSD-3-Clause"}, {"miniz", "MIT"}, {"ufbx", "MIT"}};
+        {"Qt 6", "LGPL-3.0"}, {"PDFium", "BSD-3-Clause"}, {"miniz", "MIT"}, {"ufbx", "MIT"},
+        {"Lucide", "ISC / MIT"}};
     auto licRow = [&](const QString& name, const QString& value) {
         auto* w = new QWidget(lic);
         auto* rl = new QHBoxLayout(w);

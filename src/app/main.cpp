@@ -656,7 +656,10 @@ public:
         updateMaximizeGlyph();
 
         appPixmapLabel_->setPixmap(v233::ui::AppPixmap(24));
+        emptyOpenButton_->setIcon(QIcon(v233::ui::ToolbarPixmap(QStringLiteral("open"), 18,
+                                                                 t.text_secondary)));
         v233::ui::Apply(*qApp);
+        canvas_->update();
         refreshSidebar();
         refreshFilmstrip();
     }
@@ -755,27 +758,21 @@ private:
         auto* title = new QLabel(v233::i18n::T("E-1"), page);
         emptyTitle_ = title;
         title->setAlignment(Qt::AlignCenter);
-        title->setStyleSheet(QStringLiteral("font-size:20px;font-weight:600;color:%1;")
-                                 .arg(v233::ui::C(v233::ui::Current().text_primary).name()));
+        title->setObjectName(QStringLiteral("EmptyTitle"));
         lay->addWidget(title);
 
         auto* sub = new QLabel(v233::i18n::T("E-2"), page);
         emptySub_ = sub;
         sub->setAlignment(Qt::AlignCenter);
-        sub->setStyleSheet(QStringLiteral("color:%1;")
-                               .arg(v233::ui::C(v233::ui::Current().text_secondary).name()));
+        sub->setObjectName(QStringLiteral("EmptySubtitle"));
         lay->addSpacing(6);
         lay->addWidget(sub);
 
         auto* btn = new QToolButton(page);
+        emptyOpenButton_ = btn;
+        btn->setObjectName(QStringLiteral("EmptyOpenButton"));
         btn->setCursor(Qt::PointingHandCursor);
         btn->setFixedSize(34, 30);
-        btn->setStyleSheet(QStringLiteral("QToolButton{background:%1;border-radius:4px;}"
-                                          "QToolButton:hover{background:%2;}")
-                               .arg(v233::ui::C(v233::ui::Current().bg_hover).name(),
-                                    v233::ui::C(v233::ui::Current().bg_active).name()));
-        btn->setIcon(QIcon(v233::ui::ToolbarPixmap(QStringLiteral("open"), 18,
-                                                  v233::ui::Current().text_secondary)));
         btn->setIconSize(QSize(18, 18));
         connect(btn, &QToolButton::clicked, this, [this] { openFileDialog(); });
 
@@ -1822,6 +1819,7 @@ private:
     v233::SettingsWindow* settingsWin_ = nullptr;
     QLabel* emptyTitle_ = nullptr;
     QLabel* emptySub_ = nullptr;
+    QToolButton* emptyOpenButton_ = nullptr;
 
     QString current_;
     QString currentNote_;
@@ -1865,11 +1863,10 @@ int main(int argc, char** argv) {
         v233::ui::SetMode(v233::ui::Mode::Light);
     } else if (envTheme.compare(QStringLiteral("dark"), Qt::CaseInsensitive) == 0) {
         v233::ui::SetMode(v233::ui::Mode::Dark);
+    } else if (envTheme.compare(QStringLiteral("pink"), Qt::CaseInsensitive) == 0) {
+        v233::ui::SetMode(v233::ui::Mode::Pink);
     } else {
-        const v233::cfg::ThemeMode tm = v233::cfg::Config::Get().theme;
-        v233::ui::SetMode(tm == v233::cfg::ThemeMode::Dark    ? v233::ui::Mode::Dark
-                          : tm == v233::cfg::ThemeMode::Light ? v233::ui::Mode::Light
-                                                              : v233::ui::Mode::System);
+        v233::ui::SetMode(v233::cfg::Config::Get().theme);
     }
 
     MainWindow window;

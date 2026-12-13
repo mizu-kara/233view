@@ -1,6 +1,14 @@
 <RCC>
     <qresource prefix="/">
         <file alias="app.ico">233view.ico</file>
+        <file>icons/settings/sliders-horizontal.svg</file>
+        <file>icons/settings/app-window.svg</file>
+        <file>icons/settings/folder-open.svg</file>
+        <file>icons/settings/book-open.svg</file>
+        <file>icons/settings/database.svg</file>
+        <file>icons/settings/keyboard.svg</file>
+        <file>icons/settings/info.svg</file>
+        <file>icons/settings/LICENSE</file>
         <file alias="icons/toolbar/actual.svg">icons/toolbar/actual.svg</file>
         <file>icons/toolbar/minimize.svg</file>
         <file>icons/toolbar/maximize.svg</file>

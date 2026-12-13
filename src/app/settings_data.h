@@ -18,7 +18,7 @@ namespace cfg {
 enum class Lang { Follow = 0, ZhHans, ZhHant, Ja, En, It };
 
 // 主题三态：跟随系统 / 深色 / 浅色
-enum class ThemeMode { Follow = 0, Dark, Light };
+enum class ThemeMode { Follow = 0, Dark, Light, Pink };
 
 // 界面缩放：需要重启才生效（QT_SCALE_FACTOR 必须在 QApplication 之前设）
 enum class Scale { Follow = 0, S100, S125, S150 };

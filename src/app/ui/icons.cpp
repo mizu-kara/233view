@@ -62,6 +62,10 @@ QIcon ToolbarIcon(const QString& name, int size, uint32_t color) {
     return QIcon(ToolbarPixmap(name, size, color));
 }
 
+QPixmap SettingsNavPixmap(const QString& name, int size, uint32_t color) {
+    return Tinted(QStringLiteral(":/icons/settings/%1.svg").arg(name), size, color);
+}
+
 QPixmap FormatPixmap(const QString& ext, int size) {
     return RenderSvg(QStringLiteral(":/icons/files/%1.svg").arg(ext.toLower()), size);
 }

@@ -77,14 +77,42 @@ inline constexpr Theme kLight = {
     0xFFE4E4E8u,
     0xFFDADAE0u,
     0xFFC8C8CEu,
-    0xFF8A6F00u,
+    0xFF795F00u,
     0xFF1C1C1Eu,
-    0xFF5A5A62u,
-    0xFF8E8E96u,
+    0xFF44444Cu,
+    0xFF55555Du,
     0xFFFFE209u,
     0xFFF7EE13u,
     0xFF000000u,
-    0xFF6E5900u,
+    0xFF594600u,
+    0xFFFFF6C2u,
+    0xFF8A5B00u,
+    0xFFB3261Eu,
+    0xFF1E7A4Du,
+    0xFFDEDEE2u,
+    0xFFC6C6CEu,
+    0xFFB8B8BEu,
+};
+
+inline constexpr Theme kPink = {
+    "pink",
+    0xFFFFF3F7u,
+    0xFFFFE0EDu,
+    0xFFF9DCE8u,
+    0xFFF3CBDEu,
+    0xFFF5CDDFu,
+    0xFFEDB8D0u,
+    0xFFE8BCD0u,
+    0xFFDDA6C0u,
+    0xFFC98AA8u,
+    0xFF795F00u,
+    0xFF321F2Au,
+    0xFF503543u,
+    0xFF654958u,
+    0xFFFFE209u,
+    0xFFF7EE13u,
+    0xFF000000u,
+    0xFF594600u,
     0xFFFFF6C2u,
     0xFF8A5B00u,
     0xFFB3261Eu,
@@ -138,6 +166,8 @@ inline constexpr int size_settings_window_min_h = 560;
 inline constexpr int size_settings_nav_w = 200;
 inline constexpr int size_settings_nav_item_h = 36;
 inline constexpr int size_settings_nav_icon = 16;
+inline constexpr int size_settings_nav_icon_inset = 14;
+inline constexpr int size_settings_nav_text_inset = 40;
 inline constexpr int size_settings_content_pad = 32;
 inline constexpr int size_settings_content_max_w = 640;
 inline constexpr int size_settings_footer_h = 64;

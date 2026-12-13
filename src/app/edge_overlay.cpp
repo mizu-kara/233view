@@ -162,7 +162,7 @@ void EdgeOverlay::paintLoading(QPainter& p, const QRectF& box) {
     p.setBrush(Qt::NoBrush);
     p.drawEllipse(center, r, r);
 
-    p.setPen(QPen(ui::C(c.accent_base), 2, Qt::SolidLine, Qt::RoundCap));
+    p.setPen(QPen(ui::C(c.border_focus), 2, Qt::SolidLine, Qt::RoundCap));
     p.drawArc(QRectF(center.x() - r, center.y() - r, r * 2, r * 2),
               (90 - spinAngle_) * 16, 100 * 16);  // 100° 的弧
 
@@ -214,7 +214,7 @@ void EdgeOverlay::paintDrop(QPainter& p) {
     mask.setAlpha(150);
     p.fillRect(rect(), mask);
 
-    QPen pen(ui::C(c.accent_base), 2);
+    QPen pen(ui::C(c.border_focus), 2);
     p.setPen(pen);
     p.setBrush(Qt::NoBrush);
     p.drawRect(rect().adjusted(1, 1, -1, -1));

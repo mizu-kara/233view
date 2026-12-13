@@ -144,6 +144,7 @@ void Config::Load() {
         s.value(QStringLiteral("appearance/theme"), QStringLiteral("follow")).toString();
     loaded.theme = themeValue == QStringLiteral("dark")    ? ThemeMode::Dark
                    : themeValue == QStringLiteral("light") ? ThemeMode::Light
+                   : themeValue == QStringLiteral("pink")  ? ThemeMode::Pink
                                                            : ThemeMode::Follow;
     loaded.scale = ScaleFromValue(s.value(QStringLiteral("appearance/ui_scale"),
                                           QStringLiteral("follow")).toString());
@@ -179,6 +180,7 @@ void Config::Save() const {
         out.setValue(QStringLiteral("appearance/theme"),
                      theme == ThemeMode::Dark    ? QStringLiteral("dark")
                      : theme == ThemeMode::Light ? QStringLiteral("light")
+                     : theme == ThemeMode::Pink  ? QStringLiteral("pink")
                                                  : QStringLiteral("follow"));
         out.setValue(QStringLiteral("appearance/ui_scale"), ScaleValue(scale));
         out.setValue(QStringLiteral("cache/auto_clean_mb"), cacheCapMb);

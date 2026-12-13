@@ -3,6 +3,7 @@
 // 这里只做"把 token 变成 QSS"，不放任何设计判断。
 // 改颜色/尺寸 = 改 docs/art/tokens.json → tools/gen-tokens.ps1 → 重编译。
 #include "theme.h"
+#include "../settings_data.h"
 
 #include <QApplication>
 #include <QFont>
@@ -37,7 +38,8 @@ Mode CurrentMode() { return g_mode; }
 bool IsDark() {
     switch (g_mode) {
         case Mode::Dark: return true;
-        case Mode::Light: return false;
+        case Mode::Light:
+        case Mode::Pink: return false;
         case Mode::System:
         default:
             // Qt 6.5+ 的 colorScheme 已经跟系统「应用模式」联动；
@@ -48,9 +50,21 @@ bool IsDark() {
 
 void SetMode(Mode mode) { g_mode = mode; }
 
+void SetMode(cfg::ThemeMode preference) {
+    switch (preference) {
+        case cfg::ThemeMode::Follow: SetMode(Mode::System); break;
+        case cfg::ThemeMode::Dark: SetMode(Mode::Dark); break;
+        case cfg::ThemeMode::Light: SetMode(Mode::Light); break;
+        case cfg::ThemeMode::Pink: SetMode(Mode::Pink); break;
+    }
+}
+
 void ToggleMode() { g_mode = IsDark() ? Mode::Light : Mode::Dark; }
 
-const Theme& Current() { return IsDark() ? kDark : kLight; }
+const Theme& Current() {
+    if (CurrentMode() == Mode::Pink) return kPink;
+    return IsDark() ? kDark : kLight;
+}
 
 QString StyleSheet() {
     const Theme& t = Current();
@@ -65,8 +79,6 @@ QString StyleSheet() {
     const QString textPrimary = Hex(t.text_primary);
     const QString textSecondary = Hex(t.text_secondary);
     const QString textTertiary = Hex(t.text_tertiary);
-    const QString accent = Hex(t.accent_base);
-    const QString accentSubtle = Hex(t.accent_subtle);
     const QString warn = Hex(t.state_warn);
     const QString danger = Hex(t.state_danger);
 
@@ -136,6 +148,10 @@ QToolButton:disabled { color: %TEXT_TERTIARY%; }
 
 /* ---------------- canvas ---------------- */
 #CanvasHost { background: %BG_CANVAS%; }
+#EmptyTitle { font-size: 20px; font-weight: 600; color: %TEXT_PRIMARY%; }
+#EmptySubtitle { color: %TEXT_SECONDARY%; }
+#EmptyOpenButton { background: %BG_HOVER%; }
+#EmptyOpenButton:hover { background: %BG_ACTIVE%; }
 
 /* ---------------- sidebar ---------------- */
 #Sidebar {
@@ -224,12 +240,12 @@ QToolTip {
         .replace(QStringLiteral("%BG_CANVAS%"), Hex(t.bg_canvas))
         .replace(QStringLiteral("%BORDER_SUBTLE%"), borderSubtle)
         .replace(QStringLiteral("%BORDER_TOOLBAR%"), Hex(t.border_toolbar))
+        .replace(QStringLiteral("%BORDER_FOCUS%"), Hex(t.border_focus))
+        .replace(QStringLiteral("%ACCENT_SUBTLE%"), Hex(t.accent_subtle))
         .replace(QStringLiteral("%BORDER_STRONG%"), borderStrong)
         .replace(QStringLiteral("%TEXT_PRIMARY%"), textPrimary)
         .replace(QStringLiteral("%TEXT_SECONDARY%"), textSecondary)
         .replace(QStringLiteral("%TEXT_TERTIARY%"), textTertiary)
-        .replace(QStringLiteral("%ACCENT_SUBTLE%"), accentSubtle)
-        .replace(QStringLiteral("%ACCENT%"), accent)
         .replace(QStringLiteral("%WARN%"), warn)
         .replace(QStringLiteral("%DANGER%"), danger)
         .replace(QStringLiteral("%R_CONTROL%"), QString::number(rControl))
@@ -265,7 +281,7 @@ QDialog#SettingsWindow, QWidget#SettingsRoot { background: %BG_BASE%; }
 }
 #NavItem:hover { background: %BG_HOVER%; color: %TEXT_PRIMARY%; }
 #NavItem:checked { background: %ACCENT%; color: %ON_ACCENT%; font-weight: 600; }
-#VersionLabel { color: %TEXT_TERTIARY%; font-size: %CAPTION%px;
+#VersionLabel { color: %TEXT_SECONDARY%; font-size: %CAPTION%px;
                 font-family: "Cascadia Mono", Consolas, monospace; }
 #SettingsFooter { background: %BG_RAISED%; border-top: 1px solid %BORDER_SUBTLE%; }
 #SettingsScroll, #SettingsScroll > QWidget > QWidget { background: transparent; border: none; }
