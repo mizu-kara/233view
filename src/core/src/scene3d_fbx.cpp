@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <string>
@@ -145,6 +146,9 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
 
     ufbx_load_opts opts{};
     opts.generate_missing_normals = true;  // 很多模型没带法线
+    // 注意：不要用 opts.target_axes。实测它的语义与直觉不符——设成全零时
+    // 相当于不转换，设成合法值 (X+,Y+,Z+) 反而把本来正常的文件转躺。
+    // 改为读 scene->settings.axes.up 后自己决定是否绕 X 轴旋转（见下方 axisFix）。
     ufbx_error uerr{};
     ufbx_scene* scene = ufbx_load_file(pathUtf8.c_str(), &opts, &uerr);
     if (!scene) {
@@ -154,6 +158,25 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
 
     size_t slash = path.find_last_of(L"\\/");
     const std::wstring baseDir = (slash == std::wstring::npos) ? L"." : path.substr(0, slash);
+
+    // Z-up 修正：光栅器的相机是 Y-up，而部分 FBX（Blender 导出、一些游戏资产）
+    // 声明 up = Z+。此时绕 X 轴 -90° 让 Z→Y（实测：源 up=Y+ 的文件不动，
+    // 源 up=Z+ 的文件从"躺倒"变"直立"）。
+    Mat4 axisFix;
+    const ufbx_coordinate_axis srcUp = scene->settings.axes.up;
+    if (srcUp == UFBX_COORDINATE_AXIS_POSITIVE_Z) {
+        // [1 0 0][0 0 -1][0 1 0]：y' = z, z' = -y
+        Mat4 r;
+        r.m[5] = 0;  r.m[9] = 1;
+        r.m[6] = -1; r.m[10] = 0;
+        axisFix = r;
+    } else if (srcUp == UFBX_COORDINATE_AXIS_NEGATIVE_Z) {
+        Mat4 r;
+        r.m[5] = 0;  r.m[9] = -1;
+        r.m[6] = 1;  r.m[10] = 0;
+        axisFix = r;
+    }
+    const bool needFix = (axisFix.m[5] != 1.0f);
 
     // 材质表
     out.materials.resize(scene->materials.count > 0 ? scene->materials.count : 1);
@@ -179,6 +202,20 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
 
             Mesh mesh;
             if (node) Mat4FromUfbx(node->geometry_to_world, mesh.transform);
+            if (needFix) {
+                // axisFix * mesh.transform（左乘：先转轴，再用节点变换）
+                Mat4 outM;
+                for (int c = 0; c < 4; ++c) {
+                    for (int row = 0; row < 4; ++row) {
+                        float s = 0;
+                        for (int k = 0; k < 4; ++k) {
+                            s += axisFix.m[k * 4 + row] * mesh.transform.m[c * 4 + k];
+                        }
+                        outM.m[c * 4 + row] = s;
+                    }
+                }
+                mesh.transform = outM;
+            }
 
             const size_t vcount = um->num_vertices;
             mesh.positions.resize(vcount * 3);
@@ -247,6 +284,7 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
     }
 
     out.format = "FBX";
+
     if (out.missing_textures > 0) {
         out.note = std::to_string(out.missing_textures) + " 张贴图未找到";
     }

@@ -106,6 +106,14 @@ bool RenderFile(const wchar_t* path, const Camera* cam_or_null, const RenderOpti
 // 该扩展名（小写、无点）是否属于 3D
 bool Is3DExtension(const std::string& ext);
 
+// 整体绕 X 轴旋转（度），并重算包围盒。
+// 用途：FBX 的坐标轴声明不可靠——有些文件声明 Y-up 但数据是 Z-up
+// （Blender 导出即如此），自动判断会误伤地板/墙面这类本来就扁的模型，
+// 所以提供手动纠正（看图器里按 X 键循环 0/90/180/270）。
+void RotateX(Scene& scene, float degrees);
+void RotateY(Scene& scene, float degrees);
+void RotateZ(Scene& scene, float degrees);
+
 // 面数上限（超出降级，防止拖垮资源管理器）
 constexpr uint32_t kMaxTriangles = 3000000;
 

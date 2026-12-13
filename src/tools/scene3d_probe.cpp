@@ -8,6 +8,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 
 #include <objbase.h>
 
@@ -27,15 +28,39 @@ int main(int argc, char** argv) {
         std::printf("CoInitializeEx failed: 0x%08lX\n", static_cast<unsigned long>(cohr));
     }
 
-    if (argc < 2) {
+    // Windows 的 main(char**) 拿到的是 ANSI（当前代码页，这里是 GBK），
+    // 不是 UTF-8。中文路径按 UTF-8 转换会变成乱码 -> "File not found"。
+    // 用 CommandLineToArgvW 直接拿宽字符参数（2026-12-13 实测踩到）。
+    int wargc = 0;
+    LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+    if (!wargv || wargc < 2) {
         std::printf("usage: scene3d_probe <model> --out <png> [--size N] [--yaw deg] [--pitch deg]\n");
+        if (wargv) LocalFree(wargv);
         return 2;
     }
+
+    // 把宽参数按 UTF-8 收进 string，后续逻辑保持不变
+    auto toUtf8 = [](const wchar_t* w) {
+        const int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+        std::string s(n > 0 ? size_t(n - 1) : 0, '\0');
+        if (n > 1) WideCharToMultiByte(CP_UTF8, 0, w, -1, s.data(), n, nullptr, nullptr);
+        return s;
+    };
+    std::vector<std::string> argStore;
+    std::vector<char*> argPtrs;
+    for (int i = 0; i < wargc; ++i) argStore.push_back(toUtf8(wargv[i]));
+    LocalFree(wargv);
+    for (std::string& s : argStore) argPtrs.push_back(s.data());
+    argc = wargc;
+    argv = argPtrs.data();
+
 
     std::string in;
     std::string outPng;
     int size = 512;
     double yawDeg = 40.0, pitchDeg = 26.0;
+    double rotDeg = 0.0;
+    std::string rotAxis = "x";
     bool haveBg = false;
     unsigned char bg[4] = {0, 0, 0, 0};
 
@@ -48,6 +73,10 @@ int main(int argc, char** argv) {
             yawDeg = std::atof(argv[++i]);
         } else if (std::strcmp(argv[i], "--pitch") == 0 && i + 1 < argc) {
             pitchDeg = std::atof(argv[++i]);
+        } else if (std::strcmp(argv[i], "--rot") == 0 && i + 1 < argc) {
+            rotDeg = std::atof(argv[++i]);
+        } else if (std::strcmp(argv[i], "--axis") == 0 && i + 1 < argc) {
+            rotAxis = argv[++i];
         } else if (std::strcmp(argv[i], "--bg") == 0 && i + 1 < argc) {
             const char* hex = argv[++i];
             unsigned int v = 0;
@@ -89,6 +118,7 @@ int main(int argc, char** argv) {
         std::printf("v0 pos/nrm/uv: %zu / %zu / %zu  idx=%zu\n", m0.positions.size(),
                     m0.normals.size(), m0.uvs.size(), m0.indices.size());
     }
+    if (!scene.note.empty()) std::printf("note       : %s\n", scene.note.c_str());
     if (scene.missing_textures > 0) {
         std::printf("missing tex: %d\n", scene.missing_textures);
     }
@@ -96,6 +126,13 @@ int main(int argc, char** argv) {
         const auto c = scene.bounds.center();
         std::printf("bounds     : center=(%.3f %.3f %.3f) radius=%.3f\n", c.x, c.y, c.z,
                     scene.bounds.radius());
+    }
+
+    if (rotDeg != 0.0) {
+        if (rotAxis == "x") v233::scene3d::RotateX(scene, float(rotDeg));
+        else if (rotAxis == "y") v233::scene3d::RotateY(scene, float(rotDeg));
+        else if (rotAxis == "z") v233::scene3d::RotateZ(scene, float(rotDeg));
+        std::printf("rotated    : %s %.0f deg\n", rotAxis.c_str(), rotDeg);
     }
 
     v233::scene3d::Camera cam;

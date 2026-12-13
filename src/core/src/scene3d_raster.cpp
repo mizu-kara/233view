@@ -382,5 +382,68 @@ bool RenderFile(const wchar_t* path, const Camera* cam_or_null, const RenderOpti
     return Render(scene, cam, opt, out_bgra, error);
 }
 
+namespace {
+
+// 通用：整体左乘一个旋转矩阵并重算包围盒
+void ApplyRotation(Scene& scene, const Mat4& r) {
+    for (Mesh& mesh : scene.meshes) {
+        Mat4 outM;
+        for (int col = 0; col < 4; ++col) {
+            for (int row = 0; row < 4; ++row) {
+                float acc = 0;
+                for (int k = 0; k < 4; ++k) acc += r.m[k * 4 + row] * mesh.transform.m[col * 4 + k];
+                outM.m[col * 4 + row] = acc;
+            }
+        }
+        mesh.transform = outM;
+    }
+    Aabb nb;
+    for (const Mesh& mesh : scene.meshes) {
+        const size_t vcount = mesh.vertex_count();
+        for (size_t v = 0; v < vcount; ++v) {
+            const float x = mesh.positions[v * 3];
+            const float y = mesh.positions[v * 3 + 1];
+            const float z = mesh.positions[v * 3 + 2];
+            const float wx = mesh.transform.m[0] * x + mesh.transform.m[4] * y +
+                             mesh.transform.m[8] * z + mesh.transform.m[12];
+            const float wy = mesh.transform.m[1] * x + mesh.transform.m[5] * y +
+                             mesh.transform.m[9] * z + mesh.transform.m[13];
+            const float wz = mesh.transform.m[2] * x + mesh.transform.m[6] * y +
+                             mesh.transform.m[10] * z + mesh.transform.m[14];
+            nb.extend(Vec3{wx, wy, wz});
+        }
+    }
+    scene.bounds = nb;
+}
+
+}  // namespace
+
+void RotateX(Scene& scene, float degrees) {
+    const float rad = degrees * kPi / 180.0f;
+    const float c = std::cos(rad), s = std::sin(rad);
+    Mat4 r;
+    r.m[5] = c;  r.m[9] = -s;
+    r.m[6] = s;  r.m[10] = c;
+    ApplyRotation(scene, r);
+}
+
+void RotateY(Scene& scene, float degrees) {
+    const float rad = degrees * kPi / 180.0f;
+    const float c = std::cos(rad), s = std::sin(rad);
+    Mat4 r;
+    r.m[0] = c;   r.m[8] = s;
+    r.m[2] = -s;  r.m[10] = c;
+    ApplyRotation(scene, r);
+}
+
+void RotateZ(Scene& scene, float degrees) {
+    const float rad = degrees * kPi / 180.0f;
+    const float c = std::cos(rad), s = std::sin(rad);
+    Mat4 r;
+    r.m[0] = c;  r.m[4] = -s;
+    r.m[1] = s;  r.m[5] = c;
+    ApplyRotation(scene, r);
+}
+
 }  // namespace scene3d
 }  // namespace v233

@@ -534,6 +534,15 @@ public:
         // Qt 的 ARGB32 在小端机上内存布局正好是 BGRA，直接拷
         QImage img(int(w), int(h), QImage::Format_ARGB32);
         std::memcpy(img.bits(), bgra.data(), size_t(w) * size_t(h) * 4);
+
+        // 交互时是按 0.55 倍分辨率渲染的，必须放大回画布尺寸再交给画布——
+        // 否则图片尺寸变小而 fitMode 的 scale 还是旧值，模型会缩到左上角一角
+        // （2026-12-13 实测：按 R 后画布只占 555×376）。
+        const int fullW = qMax(64, int(sz.width() * dpr));
+        const int fullH = qMax(64, int(sz.height() * dpr));
+        if (img.width() != fullW || img.height() != fullH) {
+            img = img.scaled(fullW, fullH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        }
         img.setDevicePixelRatio(dpr);
         canvas_->updateFrame(img);
     }
@@ -1006,8 +1015,24 @@ private:
 
         rotateAct_ = addTool(tr("旋转"));
         rotateAct_->setShortcut(Qt::Key_R);
-        rotateAct_->setToolTip(tr("旋转 90° (R)"));
-        connect(rotateAct_, &QAction::triggered, this, [this] { canvas_->rotateBy(90); });
+        rotateAct_->setToolTip(tr("旋转 90° (R)；3D 模型下为绕 X 轴修正姿态"));
+        connect(rotateAct_, &QAction::triggered, this, [this] {
+            if (is3d_) {
+                // 3D 下 R 不是"转图片"，而是绕 X 轴修正模型姿态：
+                // FBX 的坐标轴声明不可靠（Blender 导出会声明 Y-up 但数据是 Z-up），
+                // 自动判断会误伤扁平模型，所以把选择权交给用户。
+                // 取 -90°：数学上 Z(0,0,1) -> Y(0,1,0) 需要 θ = -90，
+                // 用 +90 会转成"看到底部"（2026-12-13 实测）。
+                v233::scene3d::RotateX(scene3d_, -90.0f);
+                const float aspect = canvas_->height() > 0
+                                         ? float(canvas_->width()) / float(canvas_->height())
+                                         : 1.0f;
+                v233::scene3d::FrameScene(scene3d_, cam3d_, aspect);
+                renderScene3D(false);
+            } else {
+                canvas_->rotateBy(90);
+            }
+        });
 
         fullAct_ = addTool(tr("全屏"));
         fullAct_->setShortcut(Qt::Key_F11);
