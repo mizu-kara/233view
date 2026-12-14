@@ -85,6 +85,7 @@ Name: "showtypeoverlay"; \
     GroupDescription: "{cm:ExplorerIntegration}"
 
 [Files]
+Source: "..\tools\index-package-logos.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
@@ -116,11 +117,10 @@ Root: HKCU; Subkey: "Software\Classes\.tif\ShellEx\{{e357fccd-a995-4576-b01f-234
 Root: HKCU; Subkey: "Software\Classes\.tiff\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
 ; .ico is NOT registered: icon files are the shell's own icons for programs and
 ; folders, and taking them over stamps a format badge onto other apps' icons.
-; This line removes the registration left by older builds (ValueType: none =
-; delete), so upgrading also heals an affected machine.
-Root: HKCU; Subkey: "Software\Classes\.ico\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: none; ValueName: ""; Flags: deletekey
-; Same for a ProgID found pointing at our CLSID without us registering it.
-Root: HKCU; Subkey: "Software\Classes\AsepriteFile\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: none; ValueName: ""; Flags: deletekey
+; Stale .ico / AsepriteFile registrations from older builds are cleaned in
+; [Code] only when their default value is OUR CLSID. The {e357...} key is shared
+; by every thumbnail handler, so an unconditional deletekey could remove a
+; third-party handler.
 Root: HKCU; Subkey: "Software\Classes\.heic\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.heif\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.avif\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
@@ -144,8 +144,15 @@ Root: HKCU; Subkey: "Software\Classes\.eps\DefaultIcon"; ValueType: string; Valu
 Root: HKCU; Subkey: "Software\Classes\.svg\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\icons\svg.ico"; Flags: uninsdeletekey
 
 [Run]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\index-package-logos.ps1"""; Flags: runhidden
 Filename: "{app}\233View.exe"; Description: "{cm:LaunchApp}"; \
     Flags: postinstall skipifsilent nowait
+; 2.0.8 changed badge geometry. Windows serves thumbnails from thumbcache_*.db,
+; so an upgrade would otherwise keep showing the old badge sizes until a file
+; changes. Delete the cache; Explorer rebuilds it on demand.
+Filename: "{cmd}"; \
+    Parameters: "/c del /f /q ""{localappdata}\Microsoft\Windows\Explorer\thumbcache_*.db"" 2>nul"; \
+    Flags: runhidden
 
 [UninstallRun]
 ; dllhost keeps the thumb DLL loaded -- close the surrogates holding it first,
@@ -156,6 +163,7 @@ Filename: "powershell.exe"; \
 ; Registration is removed by [Registry]'s uninsdeletekey flags, not regsvr32.
 
 [UninstallDelete]
+Type: files; Name: "{app}\package-logos.sha256"
 ; Clean uninstall also removes settings and cache.
 ; NOTE the real paths: Qt6 on Windows resolves GenericConfigLocation to
 ; %LOCALAPPDATA% (not %APPDATA%) and GenericCacheLocation to
@@ -166,6 +174,21 @@ Type: filesandordirs; Name: "{localappdata}\cache\233View"
 Type: filesandordirs; Name: "{userappdata}\233View"
 
 [Code]
+// Remove a ShellEx handler only when its default value is our CLSID.
+// {e357fccd-a995-4576-b01f-234630154e96} is the shared IThumbnailProvider GUID,
+// so an unconditional key deletion would also remove third-party handlers.
+procedure RemoveStaleOwnHandler(ClassKey: string);
+var
+  Key: string;
+  Cur: string;
+begin
+  Key := 'Software\Classes\' + ClassKey +
+         '\ShellEx\{e357fccd-a995-4576-b01f-234630154e96}';
+  if RegQueryStringValue(HKCU, Key, '', Cur) then
+    if CompareText(Cur, '{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}') = 0 then
+      RegDeleteKeyIncludingSubkeys(HKCU, Key);
+end;
+
 // Before we touch ShowTypeOverlay, save the original value (including "was not
 // set") into Software\233View\UninstallData so uninstall can restore it exactly.
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -175,6 +198,8 @@ var
   OldVal: Cardinal;
 begin
   if CurStep = ssInstall then begin
+    RemoveStaleOwnHandler('.ico');
+    RemoveStaleOwnHandler('AsepriteFile');
     Root := 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';
     HadOld := RegQueryDWordValue(HKCU, Root, 'ShowTypeOverlay', OldVal);
     RegWriteDWordValue(HKCU, 'Software\233View\UninstallData', 'HadShowTypeOverlay', Ord(HadOld));
@@ -195,6 +220,8 @@ var
   OldVal: Cardinal;
 begin
   if CurUninstallStep = usPostUninstall then begin
+    RemoveStaleOwnHandler('.ico');
+    RemoveStaleOwnHandler('AsepriteFile');
     Root := 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';
     HadOld := RegQueryDWordValue(HKCU, 'Software\233View\UninstallData',
                                  'HadShowTypeOverlay', OldVal) and (OldVal <> 0);

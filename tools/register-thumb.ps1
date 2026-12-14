@@ -35,6 +35,22 @@ function Get-Root {
 $root = Get-Root
 $dllPath = (Resolve-Path -LiteralPath $Dll).Path
 
+# Only remove a ShellEx handler when its default value is our CLSID.
+# {e357fccd-a995-4576-b01f-234630154e96} is the shared IThumbnailProvider GUID:
+# every product's handler lives under it, so an unconditional delete would wipe
+# another product's registration.
+function Remove-HandlerIfOurs {
+    param([string]$Key)
+    if (-not (Test-Path -LiteralPath $Key)) { return }
+    $cur = (Get-ItemProperty -LiteralPath $Key -ErrorAction SilentlyContinue).'(default)'
+    if ([string]::Equals([string]$cur, $CLSID, [System.StringComparison]::OrdinalIgnoreCase)) {
+        Remove-Item -LiteralPath $Key -Recurse -Force
+        "removed $Key"
+    } else {
+        "kept $Key (belongs to another handler)"
+    }
+}
+
 # File-type icons (DefaultIcon) for OUR formats only -- never overwrite system
 # formats such as .png/.jpg, which already have thumbnails and icons.
 $OWN_FORMATS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg', 
@@ -42,22 +58,23 @@ $OWN_FORMATS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg',
 $iconsDir = Join-Path (Split-Path -Parent $dllPath) 'icons'
 
 if ($Unregister) {
+    Remove-Item -LiteralPath (Join-Path (Split-Path $dllPath) 'package-logos.sha256') -ErrorAction SilentlyContinue
     foreach ($ext in $OWN_FORMATS) {
         $p = "$root\$ext\DefaultIcon"
         if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
     }
     foreach ($ext in $EXTENSIONS) {
         $p = "$root\$ext\ShellEx\$THUMB_HANDLER"
-        if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
+        Remove-HandlerIfOurs $p
     }
     # Cleared even though it is no longer in $EXTENSIONS: earlier builds took
     # .ico over, and Windows keeps the stale registration until it is removed.
     $p = "$root\.ico\ShellEx\$THUMB_HANDLER"
-    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
+    Remove-HandlerIfOurs $p
     # Also drop any ProgID that points at our CLSID without us registering it
     # (AsepriteFile was found doing exactly that on a real machine).
     $p = "$root\AsepriteFile\ShellEx\$THUMB_HANDLER"
-    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
+    Remove-HandlerIfOurs $p
     $p = "$root\CLSID\$CLSID"
     if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
 } else {
@@ -77,12 +94,11 @@ if ($Unregister) {
     # from a build that took .ico over leaves the badge on every program icon.
     foreach ($stale in @("$root\.ico\ShellEx\$THUMB_HANDLER",
                          "$root\AsepriteFile\ShellEx\$THUMB_HANDLER")) {
-        if (Test-Path -LiteralPath $stale) {
-            Remove-Item -LiteralPath $stale -Recurse -Force
-            "removed stale $stale"
-        }
+        Remove-HandlerIfOurs $stale
     }
     "registered CLSID -> $dllPath  (scope=$Scope)"
+    try { & (Join-Path $PSScriptRoot 'index-package-logos.ps1') -Directory (Split-Path $dllPath) }
+    catch { Write-Warning "Package logo index unavailable: $_" }
 
     foreach ($ext in $OWN_FORMATS) {
         $ico = Join-Path $iconsDir (($ext -replace '^\.', '') + '.ico')

@@ -41,6 +41,7 @@ try {
 
     # helpers shipped inside the zip
     Copy-Item (Join-Path $root 'tools\register-thumb.ps1') $stage -Force
+    Copy-Item (Join-Path $root 'tools\index-package-logos.ps1') $stage -Force
     Copy-Item (Join-Path $root 'tools\portable\install.bat') $stage -Force
     Copy-Item (Join-Path $root 'tools\portable\uninstall.bat') $stage -Force
 

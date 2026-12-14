@@ -189,14 +189,12 @@ inline constexpr int font_size_h2 = 16;
 
 // Thumbnail badge geometry (see docs/04-roadmap.md section 8).
 namespace badge {
-inline constexpr double sizeRatio    = 0.39;
+inline constexpr double sizeRatio    = 0.25;
 inline constexpr double cornerRatio  = 0.22;
 inline constexpr double paddingRatio = 0.18;
 inline constexpr double fontRatio    = 0.52;
-inline constexpr int    sizeMin      = 14;
-inline constexpr int    fixedSize    = 24;
-inline constexpr double maxShortRatio = 0.6;
-inline constexpr int    sizeMax      = 72;
+inline constexpr int    sizeMin      = 16;
+inline constexpr int    sizeMax      = 48;
 inline constexpr double outerStrokeRatio = 0.05;
 inline constexpr uint32_t outerStrokeColor = 0xFFFFFFFFu;
 
@@ -224,7 +222,6 @@ inline constexpr FormatStyle kFormats[] = {
     {"DNG", 0xFFF6D581u, 0xFF493818u},
     {"GIF", 0xFFF9A8D4u, 0xFF48243Au},
     {"HEIC", 0xFF89DBD0u, 0xFF173E3Du},
-    {"ICO", 0xFFAFC5FFu, 0xFF27355Cu},
     {"JPG", 0xFFFFC078u, 0xFF472916u},
     {"JXL", 0xFFC0B2FFu, 0xFF342857u},
     {"JXR", 0xFFE6A6F5u, 0xFF492954u},

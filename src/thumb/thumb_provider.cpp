@@ -10,6 +10,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <bcrypt.h>
 #include <objidl.h>  // GDI+ 需要 IStream
 
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include <new>
 #include <string>
 #include <vector>
+#include <string_view>
 
 // GDI+ 的头文件直接用 min/max 宏，而我们定义了 NOMINMAX。
 // 在包含之前把 std 版本引到全局，否则会报一堆"缺少类型说明符"。
@@ -122,140 +124,157 @@ void AddRoundedRect(Gdiplus::GraphicsPath& path, Gdiplus::RectF r, float radius)
 
 }  // namespace
 
-// 把角标画到 BGRA（预乘）缓冲上。cx 是资源管理器请求的边长。
-void DrawFormatBadge(uint8_t* bgra, uint32_t w, uint32_t h, uint32_t stride,
-                     const char* format, uint32_t cx) {
-    if (!bgra || w == 0 || h == 0) return;
-    if (cx < 40) return;  // 小图标不画
+// Shell can request package logos through the PNG thumbnail handler.
+// Use the name only as a hint, never reopen a path supplied by an IStream.
+bool IsPackagePng(std::wstring_view name) {
+    constexpr std::wstring_view root = L"\\WindowsApps\\";
+    if (name.size() < 4 || _wcsnicmp(name.data() + name.size() - 4, L".png", 4)) return false;
+    for (size_t i = 0; i + root.size() <= name.size(); ++i) {
+        if (name[i] != L'\\' || _wcsnicmp(name.data() + i, root.data(), root.size())) continue;
+        const auto end = name.find(L'\\', i + root.size());
+        if (end == name.npos) return false;
+        const auto package = name.substr(i + root.size(), end - i - root.size());
+        return std::count(package.begin(), package.end(), L'_') >= 4;
+    }
+    return false;
+}
 
+// Some Shell streams expose no origin. Only match exact package logo bytes.
+bool MatchesPackageLogo(std::vector<uint8_t>& data) {
+    if (data.empty() || data.size() > (1u << 20)) return false;
+    static const std::string index = [] {
+        std::vector<uint8_t> bytes;
+        if (!PeekFile(ModuleDirectory() + L"\\package-logos.sha256", 4u << 20, bytes))
+            return std::string{};
+        return std::string(bytes.begin(), bytes.end());
+    }();
+    if (index.empty()) return false;
+    UCHAR digest[32];
+    if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, data.data(),
+                   static_cast<ULONG>(data.size()), digest, sizeof digest) < 0) return false;
+    constexpr char hex[] = "0123456789ABCDEF";
+    char key[64];
+    for (size_t i = 0; i < sizeof digest; ++i) {
+        key[2*i] = hex[digest[i] >> 4];
+        key[2*i+1] = hex[digest[i] & 15];
+    }
+    return index.find(key, 0, sizeof key) != std::string::npos;
+}
+
+bool IsNoBadgeFormat(const char* format) {
+    return format && _stricmp(format, "ICO") == 0;
+}
+
+// 角标高度只由「请求档位」决定，同一档位下所有宽高比、所有格式完全一致。
+// 48→16 / 96→24 / 128→32 / 256→40 / 384→48。
+int BadgeHeightForSlot(uint32_t cx) {
+    using namespace v233::ui::badge;
+    const int h = static_cast<int>(std::lround(static_cast<double>(cx) * sizeRatio));
+    return std::clamp(h, sizeMin, sizeMax);
+}
+
+// 在已经铺好原图的方形画布上画角标。
+// 长标签（TIFF/HEIC/WEBP/AVIF）按文字宽度加宽成胶囊，而不是把字号压到看不清；
+// 放不下就整块隐藏，绝不裁切。
+bool DrawBadge(Gdiplus::Graphics& g, int canvasW, int canvasH, const char* format, uint32_t cx) {
+    if (cx < 40) return false;  // 小图标不画
+    if (!format || !*format || IsNoBadgeFormat(format)) return false;
     const auto* style = BadgeStyle(format);
-    if (!style) return;
-
-    EnsureGdiplus();
-    if (!g_gdiplusReady) return;
+    if (!style) return false;
 
     using namespace v233::ui::badge;
-    // **固定尺寸**：所有档位都用同一个绝对边长，不随图片尺寸或宽高比变化。
-    // 唯一例外是极端宽高比（比如 96x31 的横幅），角标超过短边 60% 会盖满整张图，
-    // 那种情况下才收缩 —— 这是保护，不是缩放规则。
-    const int shortSide = static_cast<int>((std::min)(w, h));
-    int size = fixedSize;
-    const int cap = static_cast<int>(std::lround(shortSide * maxShortRatio));
-    if (size > cap) size = cap;
-    size = (std::max)(sizeMin, (std::min)(size, sizeMax));
-    if (size < 14 || size > shortSide) return;
 
-    const int pad = (std::max)(2, static_cast<int>(std::lround(size * paddingRatio)));
-    const float radius = static_cast<float>(size * cornerRatio);
-    const int fontPx = (std::max)(7, static_cast<int>(std::lround(size * fontRatio)));
+    const int bodyH = BadgeHeightForSlot(cx);
+    const int margin = (std::max)(2, static_cast<int>(std::lround(bodyH * paddingRatio)));
+    const int strokeW =
+        (std::max)(1, (std::min)(5, static_cast<int>(std::lround(bodyH * outerStrokeRatio))));
+    const int textPad = (std::max)(3, static_cast<int>(std::lround(bodyH * 0.28)));
 
-    // 外侧不透明白描边：小尺寸角标压在复杂图像上时，靠它把边界拉出来
-    const int strokeW = (std::max)(1, (std::min)(5, static_cast<int>(std::lround(size * outerStrokeRatio))));
-    const int tileSize = size + strokeW * 2;
+    const int maxBodyW = canvasW - margin * 2 - strokeW * 2;
+    const int maxBodyH = canvasH - margin * 2 - strokeW * 2;
+    if (maxBodyW <= 0 || maxBodyH <= 0 || bodyH > maxBodyH) return false;
 
-    Gdiplus::Bitmap tile(tileSize, tileSize, PixelFormat32bppARGB);
+    WCHAR wide[16]{};
+    int n = 0;
+    for (; n < 15 && style->text[n]; ++n) {
+        wide[n] = static_cast<WCHAR>(style->text[n]);
+    }
+    if (n == 0) return false;
+
+    Gdiplus::FontFamily family(L"Segoe UI");
+    Gdiplus::StringFormat fmt;
+    fmt.SetAlignment(Gdiplus::StringAlignmentCenter);
+    fmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    // 必须禁换行：否则 3 个字符的标签（PDF/SVG）会被折成两行
+    fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsNoClip);
+
+    // 字号有下限（9px）：再小就是糊点。放不下就隐藏整个角标。
+    int fontPx = (std::max)(9, static_cast<int>(std::lround(bodyH * fontRatio)));
+    int bodyW = bodyH;
+    for (;;) {
+        Gdiplus::Font probe(&family, static_cast<Gdiplus::REAL>(fontPx), Gdiplus::FontStyleBold,
+                            Gdiplus::UnitPixel);
+        Gdiplus::RectF measured{};
+        g.MeasureString(wide, -1, &probe, Gdiplus::PointF(0.0f, 0.0f), &fmt, &measured);
+        const int textW = static_cast<int>(std::ceil(measured.Width));
+        bodyW = (std::max)(bodyH, textW + textPad * 2);
+        if (bodyW <= maxBodyW) break;
+        if (fontPx <= 9) return false;
+        --fontPx;
+    }
+
+    const int tileW = bodyW + strokeW * 2;
+    const int tileH = bodyH + strokeW * 2;
+    const int x = canvasW - margin - tileW;
+    const int y = canvasH - margin - tileH;
+    if (x < 0 || y < 0) return false;
+
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAlias);
+
+    const float radius = static_cast<float>(bodyH * cornerRatio);
+
+    // 1) 外侧不透明白描边：小尺寸角标压在复杂图像上时，靠它把边界拉出来
     {
-        Gdiplus::Graphics g(&tile);
-        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAlias);
-        g.Clear(Gdiplus::Color(0, 0, 0, 0));
-
-        // 1) 白描边：整个 tile 大小的圆角矩形
-        {
-            const Gdiplus::RectF outer(0.5f, 0.5f, static_cast<float>(tileSize) - 1.0f,
-                                       static_cast<float>(tileSize) - 1.0f);
-            Gdiplus::GraphicsPath outerPath;
-            AddRoundedRect(outerPath, outer, radius + static_cast<float>(strokeW));
-            const BYTE sr = static_cast<BYTE>((outerStrokeColor >> 16) & 0xFF);
-            const BYTE sg = static_cast<BYTE>((outerStrokeColor >> 8) & 0xFF);
-            const BYTE sb = static_cast<BYTE>(outerStrokeColor & 0xFF);
-            Gdiplus::SolidBrush white(Gdiplus::Color(255, sr, sg, sb));
-            g.FillPath(&white, &outerPath);
-        }
-
-        // 2) 彩色块（内缩 strokeW）
-        const Gdiplus::RectF r(static_cast<float>(strokeW) + 0.5f,
-                               static_cast<float>(strokeW) + 0.5f,
-                               static_cast<float>(size) - 1.0f, static_cast<float>(size) - 1.0f);
-        Gdiplus::GraphicsPath path;
-        AddRoundedRect(path, r, radius);
-
-        const BYTE br = static_cast<BYTE>((style->bg >> 16) & 0xFF);
-        const BYTE bgc = static_cast<BYTE>((style->bg >> 8) & 0xFF);
-        const BYTE bb = static_cast<BYTE>(style->bg & 0xFF);
-        Gdiplus::SolidBrush brush(Gdiplus::Color(255, br, bgc, bb));
-        g.FillPath(&brush, &path);
-
-        // 1px 白色 25% 内描边：保证深色内容上也有边界
-        Gdiplus::Pen pen(Gdiplus::Color(64, 255, 255, 255), 1.0f);
-        g.DrawPath(&pen, &path);
-
-        const BYTE fr = static_cast<BYTE>((style->fg >> 16) & 0xFF);
-        const BYTE fg = static_cast<BYTE>((style->fg >> 8) & 0xFF);
-        const BYTE fb = static_cast<BYTE>(style->fg & 0xFF);
-
-        WCHAR wide[8]{};
-        for (int i = 0; i < 7 && style->text[i]; ++i) wide[i] = style->text[i];
-
-        Gdiplus::FontFamily family(L"Segoe UI");
-        Gdiplus::StringFormat fmt;
-        fmt.SetAlignment(Gdiplus::StringAlignmentCenter);
-        fmt.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-        // 必须禁换行：否则 3 个字符的标签（PDF/SVG）会被折成两行
-        fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap |
-                           Gdiplus::StringFormatFlagsNoClip);
-
-        // 按可用宽度自动缩字号，保证单行放得下。
-        // 注意用 PointF 原点测量：给一个矩形去 MeasureString 会把内边距也算进去，
-        // 缩完还是放不下，第三个字符会被裁掉。
-        auto px = static_cast<Gdiplus::REAL>(fontPx);
-        const float usable = static_cast<float>(size) * 0.80f;
-        {
-            Gdiplus::Font probe(&family, px,
-                                Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-            Gdiplus::RectF measured;
-            g.MeasureString(wide, -1, &probe, Gdiplus::PointF(0.0f, 0.0f), &fmt, &measured);
-            if (measured.Width > usable && measured.Width > 1.0f) {
-                px *= usable / measured.Width;
-            }
-        }
-
-        Gdiplus::Font font(&family, px,
-                           Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-        Gdiplus::SolidBrush textBrush(Gdiplus::Color(255, fr, fg, fb));
-        g.DrawString(wide, -1, &font, r, &fmt, &textBrush);
+        const Gdiplus::RectF outer(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f,
+                                   static_cast<float>(tileW) - 1.0f,
+                                   static_cast<float>(tileH) - 1.0f);
+        Gdiplus::GraphicsPath outerPath;
+        AddRoundedRect(outerPath, outer, radius + static_cast<float>(strokeW));
+        const BYTE sr = static_cast<BYTE>((outerStrokeColor >> 16) & 0xFF);
+        const BYTE sg = static_cast<BYTE>((outerStrokeColor >> 8) & 0xFF);
+        const BYTE sb = static_cast<BYTE>(outerStrokeColor & 0xFF);
+        Gdiplus::SolidBrush white(Gdiplus::Color(255, sr, sg, sb));
+        g.FillPath(&white, &outerPath);
     }
 
-    // 取像素并合成到目标（原位，右下角）
-    Gdiplus::Rect lockRect(0, 0, tileSize, tileSize);
-    Gdiplus::BitmapData data{};
-    if (tile.LockBits(&lockRect, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &data) !=
-        Gdiplus::Ok) {
-        return;
-    }
+    // 2) 彩色块（内缩 strokeW）
+    const Gdiplus::RectF r(static_cast<float>(x + strokeW) + 0.5f,
+                           static_cast<float>(y + strokeW) + 0.5f,
+                           static_cast<float>(bodyW) - 1.0f,
+                           static_cast<float>(bodyH) - 1.0f);
+    Gdiplus::GraphicsPath path;
+    AddRoundedRect(path, r, radius);
 
-    const int originX = static_cast<int>(w) - tileSize - pad;
-    const int originY = static_cast<int>(h) - tileSize - pad;
-    for (int y = 0; y < tileSize; ++y) {
-        const int dy = originY + y;
-        if (dy < 0 || dy >= static_cast<int>(h)) continue;
-        const BYTE* src = static_cast<const BYTE*>(data.Scan0) + y * data.Stride;
-        uint8_t* dst = bgra + static_cast<size_t>(dy) * stride;
-        for (int x = 0; x < tileSize; ++x) {
-            const int dx = originX + x;
-            if (dx < 0 || dx >= static_cast<int>(w)) continue;
-            const int sa = src[x * 4 + 3];
-            if (sa == 0) continue;
-            const float a = sa / 255.0f;
-            uint8_t* p = dst + static_cast<size_t>(dx) * 4;
-            // 目标本身就是预乘 alpha，直接线性插值即可
-            p[0] = static_cast<uint8_t>(src[x * 4 + 0] * a + p[0] * (1.0f - a));
-            p[1] = static_cast<uint8_t>(src[x * 4 + 1] * a + p[1] * (1.0f - a));
-            p[2] = static_cast<uint8_t>(src[x * 4 + 2] * a + p[2] * (1.0f - a));
-            p[3] = static_cast<uint8_t>(sa + p[3] * (1.0f - a));
-        }
-    }
-    tile.UnlockBits(&data);
+    const BYTE br = static_cast<BYTE>((style->bg >> 16) & 0xFF);
+    const BYTE bgc = static_cast<BYTE>((style->bg >> 8) & 0xFF);
+    const BYTE bb = static_cast<BYTE>(style->bg & 0xFF);
+    Gdiplus::SolidBrush brush(Gdiplus::Color(255, br, bgc, bb));
+    g.FillPath(&brush, &path);
+
+    // 3) 白色 25% 内描边：保证深色内容上也有边界
+    Gdiplus::Pen pen(Gdiplus::Color(64, 255, 255, 255), 1.0f);
+    g.DrawPath(&pen, &path);
+
+    // 4) 文本
+    const BYTE fr = static_cast<BYTE>((style->fg >> 16) & 0xFF);
+    const BYTE fg = static_cast<BYTE>((style->fg >> 8) & 0xFF);
+    const BYTE fb = static_cast<BYTE>(style->fg & 0xFF);
+    Gdiplus::Font font(&family, static_cast<Gdiplus::REAL>(fontPx), Gdiplus::FontStyleBold,
+                       Gdiplus::UnitPixel);
+    Gdiplus::SolidBrush textBrush(Gdiplus::Color(255, fr, fg, fb));
+    g.DrawString(wide, -1, &font, r, &fmt, &textBrush);
+    return true;
 }
 
 // 插件返回的 BGRA（预乘）→ HBITMAP。缩略图尺寸很小，拷一次可忽略。
@@ -271,6 +290,72 @@ HBITMAP BgraToHBitmap(const uint8_t* bgra, uint32_t w, uint32_t h, uint32_t stri
                     static_cast<size_t>(w) * 4);
     }
     return v233::CreateHBitmap(bmp);
+}
+
+// 三条成功路径共用的最终合成：
+//   - 透明方形画布（边长 = 请求档位 cx，上限 1024），Explorer 不再需要二次缩放
+//   - 原图等比居中，**只缩小不放大**（小图按原生像素显示，不糊）；
+//     仅「大图解码失败后降档重试」这一条路径允许放大回请求档位，
+//     否则它在同档位里会显得比邻居小一圈。
+//   - 右下角画角标，尺寸只跟档位走
+HBITMAP FinalizeThumbnail(const uint8_t* bgra, uint32_t w, uint32_t h, uint32_t stride,
+                          const char* format, UINT cx, bool allowUpscale = false) {
+    if (!bgra || w == 0 || h == 0 || stride < w * 4 || cx == 0) return nullptr;
+    EnsureGdiplus();
+    if (!g_gdiplusReady) return BgraToHBitmap(bgra, w, h, stride);  // 极端降级：不画角标
+
+    const uint32_t side = (std::min)(static_cast<uint32_t>(cx), 1024u);
+    if (side == 0) return nullptr;
+
+    // 解码器约定：32bpp 预乘 alpha（PBGRA）
+    Gdiplus::Bitmap src(static_cast<INT>(w), static_cast<INT>(h), static_cast<INT>(stride),
+                        PixelFormat32bppPARGB, const_cast<BYTE*>(bgra));
+    if (src.GetLastStatus() != Gdiplus::Ok) return nullptr;
+
+    Gdiplus::Bitmap canvas(static_cast<INT>(side), static_cast<INT>(side),
+                           PixelFormat32bppPARGB);
+    if (canvas.GetLastStatus() != Gdiplus::Ok) return nullptr;
+
+    Gdiplus::Graphics g(&canvas);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+    g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+    g.Clear(Gdiplus::Color(0, 0, 0, 0));
+
+    double scale = (std::min)(static_cast<double>(side) / static_cast<double>(w),
+                              static_cast<double>(side) / static_cast<double>(h));
+    if (!allowUpscale) scale = (std::min)(scale, 1.0);
+    const int dw = (std::max)(1, static_cast<int>(std::lround(w * scale)));
+    const int dh = (std::max)(1, static_cast<int>(std::lround(h * scale)));
+    const int ox = (static_cast<int>(side) - dw) / 2;
+    const int oy = (static_cast<int>(side) - dh) / 2;
+    if (dw == static_cast<int>(w) && dh == static_cast<int>(h)) {
+        g.DrawImage(&src, ox, oy);  // 1:1，不重采样
+    } else {
+        g.DrawImage(&src, ox, oy, dw, dh);
+    }
+
+    DrawBadge(g, static_cast<int>(side), static_cast<int>(side), format, side);
+    g.Flush(Gdiplus::FlushIntentionSync);
+
+    Gdiplus::Rect lockRect(0, 0, static_cast<INT>(side), static_cast<INT>(side));
+    Gdiplus::BitmapData bd{};
+    if (canvas.LockBits(&lockRect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &bd) !=
+        Gdiplus::Ok) {
+        return nullptr;
+    }
+    v233::Bitmap32 out;
+    out.width = side;
+    out.height = side;
+    out.pixels.resize(static_cast<size_t>(side) * side * 4);
+    const uint8_t* base = static_cast<const uint8_t*>(bd.Scan0);
+    for (uint32_t y = 0; y < side; ++y) {
+        const uint8_t* row = base + static_cast<ptrdiff_t>(y) * bd.Stride;
+        std::memcpy(out.pixels.data() + static_cast<size_t>(y) * side * 4, row,
+                    static_cast<size_t>(side) * 4);
+    }
+    canvas.UnlockBits(&bd);
+    return v233::CreateHBitmap(out);
 }
 
 }  // namespace
@@ -320,6 +405,7 @@ public:
         if (!filePath) return E_INVALIDARG;
         try {
             path_ = filePath;
+            packagePng_ = IsPackagePng(path_);
             loaded_ = PeekFile(path_, 64 * 1024, head_);
 
             HANDLE file = CreateFileW(path_.c_str(), GENERIC_READ,
@@ -352,7 +438,15 @@ public:
             loaded_ = !head_.empty();
 
             STATSTG stat{};
-            if (SUCCEEDED(stream->Stat(&stat, STATFLAG_NONAME))) {
+            HRESULT status = stream->Stat(&stat, STATFLAG_DEFAULT);
+            if (FAILED(status)) {
+                stat = {};
+                status = stream->Stat(&stat, STATFLAG_NONAME);
+            }
+            if (SUCCEEDED(status)) {
+                packagePng_ = stat.pwcsName && IsPackagePng(stat.pwcsName);
+                anonymous_ = !stat.pwcsName || !wcschr(stat.pwcsName, L'\\');
+                CoTaskMemFree(stat.pwcsName);
                 fileSize_ = static_cast<uint64_t>(stat.cbSize.QuadPart);
                 if (fileSize_ > 0) {
                     stream_ = stream;
@@ -433,10 +527,9 @@ public:
                 retry.targetLongest = 256;
                 v233_result again = v233::plugin::Invoke(decoder, retry);
                 if (again.status == V233_OK && again.image.pixels) {
-                    DrawFormatBadge(again.image.pixels, again.image.width, again.image.height,
-                                    again.image.stride, again.format, cx);
-                    HBITMAP hbmpSmall = BgraToHBitmap(again.image.pixels, again.image.width,
-                                                      again.image.height, again.image.stride);
+                    HBITMAP hbmpSmall = FinalizeThumbnail(
+                        again.image.pixels, again.image.width, again.image.height,
+                        again.image.stride, again.format, cx, /*allowUpscale=*/true);
                     v233::plugin::Release(again);
                     if (hbmpSmall) {
                         *phbmp = hbmpSmall;
@@ -450,12 +543,10 @@ public:
 return E_NOTIMPL;
         }
 
-        // 画格式角标（右下角，cx>=40 才画）
-        DrawFormatBadge(result.image.pixels, result.image.width, result.image.height,
-                        result.image.stride, result.format, cx);
-
-        HBITMAP hbmp = BgraToHBitmap(result.image.pixels, result.image.width, result.image.height,
-                                     result.image.stride);
+        // 统一出口：方形画布 + 等比居中 + 右下角角标
+        HBITMAP hbmp = FinalizeThumbnail(result.image.pixels, result.image.width,
+                                         result.image.height, result.image.stride,
+                                         result.format, cx);
         v233::plugin::Release(result);
         if (!hbmp) return E_NOTIMPL;
 
@@ -491,7 +582,6 @@ private:
         if (eq(0, "GIF8", 4)) return "GIF";
         if (eq(0, "BM", 2)) return "BMP";
         if (eq(0, "II\x2A\x00", 4) || eq(0, "MM\x00\x2A", 4)) return "TIFF";
-        if (eq(0, "\x00\x00\x01\x00", 4)) return "ICO";
         if (eq(0, "DDS ", 4)) return "DDS";
         if (eq(0, "II\xBC\x01", 4) || eq(0, "MM\x00\xBC", 4)) return "JXR";
         if (n >= 12 && eq(0, "RIFF", 4) && eq(8, "WEBP", 4)) return "WEBP";
@@ -517,10 +607,12 @@ private:
         // 有路径用扩展名；IStream 情况没有路径，就嗅探文件头
         std::string label = ExtensionLabel();
         if (label.empty()) label = SniffLabel(data.data(), data.size());
-        DrawFormatBadge(bmp.pixels.data(), bmp.width, bmp.height, bmp.width * 4, label.c_str(),
-                        cx);
-
-        HBITMAP hbmp = v233::CreateHBitmap(bmp);
+        const bool logo = label == "PNG" && (packagePng_ ||
+            (path_.empty() && anonymous_ && MatchesPackageLogo(data)));
+        HBITMAP hbmp = logo
+            ? BgraToHBitmap(bmp.pixels.data(), bmp.width, bmp.height, bmp.width * 4)
+            : FinalizeThumbnail(bmp.pixels.data(), bmp.width, bmp.height, bmp.width * 4,
+                                label.c_str(), cx);
         if (!hbmp) return false;
         *phbmp = hbmp;
         *alphaType = WTSAT_ARGB;
@@ -563,6 +655,8 @@ private:
 
     std::atomic<long> ref_{1};
     std::wstring path_;
+    bool packagePng_ = false;
+    bool anonymous_ = true;
     IStream* stream_ = nullptr;
     std::vector<uint8_t> head_;
     uint64_t fileSize_ = 0;
@@ -650,13 +744,32 @@ static LONG SetKeyString(HKEY root, LPCWSTR subkey, LPCWSTR value, LPCWSTR data)
     return rc;
 }
 
+// 删掉「属于我们」的缩略图处理器注册。
+// {e357fccd-a995-4576-b01f-234630154e96} 是 IThumbnailProvider 的通用 shell 扩展 GUID，
+// 所有产品的缩略图处理器都挂在它下面；只有默认值是我们的 CLSID 时才能删。
+static void RemoveHandlerIfOurs(HKEY root, const wchar_t* classKey, LPCWSTR clsid) {
+    if (!classKey || !*classKey) return;
+    std::wstring key = L"Software\\Classes\\";
+    key += classKey;
+    key += L"\\ShellEx\\{e357fccd-a995-4576-b01f-234630154e96}";
+    wchar_t value[64]{};
+    DWORD cb = sizeof(value);
+    DWORD type = 0;
+    if (RegGetValueW(root, key.c_str(), nullptr, RRF_RT_REG_SZ, &type, value, &cb) ==
+        ERROR_SUCCESS) {
+        if (_wcsicmp(value, clsid) == 0) SHDeleteKeyW(root, key.c_str());
+    }
+}
+
 // 扩展名不再写死：以实际安装的解码器为准。
 // 这样加一个插件 DLL 就自动被注册，宿主的注册逻辑不用跟着改。
 // WIC 能稳定解出来的位图格式。这些原来由 Windows 自己出缩略图，
 // 我们插不上手；注册成我们的处理器后就能统一画角标。
 const wchar_t* const kBitmapExtensions[] = {
     L".png", L".jpg", L".jpeg", L".gif", L".bmp", L".tif", L".tiff",
-    L".ico", L".heic", L".heif", L".avif", L".jxr", L".wdp",
+    // 故意不含 .ico：图标文件是程序/文件夹在资源管理器里的门面，
+    // 接管后会给别的软件图标叠上 [ICO] 角标。Windows 自己能出它的缩略图。
+    L".heic", L".heif", L".avif", L".jxr", L".wdp",
 };
 
 std::vector<std::wstring> RegisteredExtensions() {
@@ -669,7 +782,9 @@ std::vector<std::wstring> RegisteredExtensions() {
         const std::wstring one =
             all.substr(pos, (sep == std::wstring::npos) ? std::wstring::npos : sep - pos);
         pos = (sep == std::wstring::npos) ? all.size() : sep + 1;
-        if (!one.empty()) exts.push_back(one);
+        // Hard exclusion even if a future decoder declares it: icon files must
+        // keep the shell's own thumbnails, not ours with a format badge.
+        if (!one.empty() && _wcsicmp(one.c_str(), L".ico") != 0) exts.push_back(one);
     }
     for (const wchar_t* ext : kBitmapExtensions) {
         if (std::find(exts.begin(), exts.end(), ext) == exts.end()) exts.push_back(ext);
@@ -712,6 +827,12 @@ STDAPI DllRegisterServer() {
         if (rc != ERROR_SUCCESS) return HRESULT_FROM_WIN32(rc);
     }
 
+    // 迁移清理：旧版本（或手工 regsvr32 旧 DLL）可能留下 .ico 注册。
+    // 只删值属于我们 CLSID 的键——{e357...} 是所有缩略图处理器共用的 GUID，
+    // 无条件删键会误伤别的产品的注册。
+    RemoveHandlerIfOurs(HKEY_CURRENT_USER, L".ico", clsid);
+    RemoveHandlerIfOurs(HKEY_CURRENT_USER, L"AsepriteFile", clsid);
+
     SetKeyString(HKEY_CURRENT_USER,
                  L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved",
                  clsid, kProviderName);
@@ -723,11 +844,11 @@ STDAPI DllUnregisterServer() {
     StringFromGUID2(CLSID_233Thumb, clsid, 64);
 
     for (const auto& ext : RegisteredExtensions()) {
-        std::wstring key = L"Software\\Classes\\";
-        key += ext;
-        key += L"\\ShellEx\\{e357fccd-a995-4576-b01f-234630154e96}";
-        SHDeleteKeyW(HKEY_CURRENT_USER, key.c_str());
+        RemoveHandlerIfOurs(HKEY_CURRENT_USER, ext.c_str(), clsid);
     }
+    // 清理旧版本不再注册的遗留项（只当值确实属于我们时）
+    RemoveHandlerIfOurs(HKEY_CURRENT_USER, L".ico", clsid);
+    RemoveHandlerIfOurs(HKEY_CURRENT_USER, L"AsepriteFile", clsid);
 
     std::wstring base = L"Software\\Classes\\CLSID\\";
     base += clsid;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(233View VERSION 2.0.7 LANGUAGES C CXX)
+project(233View VERSION 2.0.8 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -189,7 +189,7 @@ set_target_properties(233ViewThumb PROPERTIES
     PREFIX ""
     MSVC_RUNTIME_LIBRARY "MultiThreaded"
 )
-target_link_libraries(233ViewThumb PRIVATE v233_core_mt gdiplus)
+target_link_libraries(233ViewThumb PRIVATE v233_core_mt gdiplus bcrypt)
 
 # ------------------------------------------------------------- Qt 看图器
 if(V233_BUILD_APP)
