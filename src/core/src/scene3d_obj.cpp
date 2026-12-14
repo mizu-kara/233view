@@ -357,7 +357,7 @@ bool LoadObj(const std::wstring& path, Scene& out, std::string* error) {
 
     out.format = "OBJ";
     if (out.missing_textures > 0) {
-        out.note = std::to_string(out.missing_textures) + " 张贴图未找到";
+        out.note = std::to_string(out.missing_textures) + " 张贴图未找到，已按白模显示";
     }
     return !out.meshes.empty();
 }

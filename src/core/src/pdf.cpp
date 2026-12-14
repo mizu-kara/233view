@@ -20,6 +20,7 @@ namespace {
 using FPDF_DOCUMENT = void*;
 using FPDF_PAGE = void*;
 using FPDF_BITMAP = void*;
+using FPDF_PAGEOBJECT = void*;  // 页面对象（path/text/image），只在画板外探测里用
 
 struct FS_SIZEF {
     float width;
@@ -43,6 +44,10 @@ struct PdfApi {
     void(__stdcall* RenderPageBitmap)(FPDF_BITMAP, FPDF_PAGE, int, int, int, int, int,
                                       int) = nullptr;
     unsigned long(__stdcall* GetLastError)() = nullptr;
+    // 可选：对象遍历（fpdf_edit.h）。某些精简版 pdfium 不带，缺失时只降级，不影响渲染。
+    int(__stdcall* PageCountObjects)(FPDF_PAGE) = nullptr;
+    FPDF_PAGEOBJECT(__stdcall* PageGetObject)(FPDF_PAGE, int) = nullptr;
+    int(__stdcall* PageObjGetBounds)(FPDF_PAGEOBJECT, float*, float*, float*, float*) = nullptr;
 };
 
 PdfApi g_api;
@@ -101,6 +106,12 @@ void DoInit() {
             g_initError = "pdfium.dll loaded but exports look wrong";
             continue;
         }
+
+        // 可选导出：对象遍历只在「画板外内容探测」里用。
+        // 拿不到不影响渲染，只是那片探测退回到 Illustrator。
+        Resolve(mod, "FPDFPage_CountObjects", api.PageCountObjects);
+        Resolve(mod, "FPDFPage_GetObject", api.PageGetObject);
+        Resolve(mod, "FPDFPageObj_GetBounds", api.PageObjGetBounds);
 
         api.InitLibrary();
         g_api = api;
@@ -236,6 +247,59 @@ static PdfRender RenderCore(const uint8_t* data, size_t size, int firstPage, int
                             uint32_t targetLongest, bool allPages, int maxPages = 24);
 static bool RenderPagePixels(void* doc, int index, uint32_t width, uint32_t height,
                              std::vector<uint8_t>& out);
+
+// 画板外内容探测：遍历页面对象包围盒，取超出页面的最大值。
+// 纯本地计算（PDFium），不依赖 Illustrator —— 原实现要求 AI 正在运行，
+// 没装 AI 的机器上这个防呆提示永远不会出现。
+bool PdfContentOverflow(const uint8_t* data, size_t size, int pageIndex,
+                        double& overflowPt, double& pageLongestPt) {
+    overflowPt = 0.0;
+    pageLongestPt = 0.0;
+    if (!data || size == 0) return false;
+    if (!PdfInitialize(nullptr)) return false;
+    if (!g_api.PageCountObjects || !g_api.PageGetObject || !g_api.PageObjGetBounds) {
+        return false;  // pdfium 版本没有编辑 API，交给调用方回退
+    }
+
+    AcquireSRWLockExclusive(&g_renderLock);
+    struct Unlock {
+        SRWLOCK* l;
+        ~Unlock() { ReleaseSRWLockExclusive(l); }
+    } unlock{&g_renderLock};
+
+    DocGuard guard;
+    guard.doc = g_api.LoadMemDocument(data, static_cast<int>(size), nullptr);
+    if (!guard.doc) return false;
+    const int pages = g_api.GetPageCount(guard.doc);
+    if (pages <= 0) return false;
+
+    const int idx = (pageIndex < 0 || pageIndex >= pages) ? 0 : pageIndex;
+    FS_SIZEF sz{};
+    if (!g_api.GetPageSizeByIndexF(guard.doc, idx, &sz)) return false;
+    const double pw = sz.width, ph = sz.height;
+    if (pw <= 0.5 || ph <= 0.5) return false;
+    pageLongestPt = (pw > ph) ? pw : ph;
+
+    FPDF_PAGE page = g_api.LoadPage(guard.doc, idx);
+    if (!page) return false;
+
+    double maxOver = 0.0;
+    const int count = g_api.PageCountObjects(page);
+    for (int i = 0; i < count; ++i) {
+        FPDF_PAGEOBJECT obj = g_api.PageGetObject(page, i);
+        if (!obj) continue;
+        float l = 0, b = 0, r = 0, t = 0;
+        if (!g_api.PageObjGetBounds(obj, &l, &b, &r, &t)) continue;
+        // 页面坐标原点在左下；四个方向分别算超出量
+        const double o = std::max(std::max(-double(l), -double(b)),
+                                  std::max(double(r) - pw, double(t) - ph));
+        if (o > maxOver) maxOver = o;
+    }
+    g_api.ClosePage(page);
+
+    overflowPt = maxOver;
+    return true;
+}
 
 bool LooksLikeAiStub(const uint8_t* data, size_t size) {
     if (!data || size == 0) return false;

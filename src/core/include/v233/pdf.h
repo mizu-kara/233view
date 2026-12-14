@@ -59,6 +59,16 @@ PdfRender PdfRenderAllPagesFromMemory(const uint8_t* data, size_t size, uint32_t
 bool PdfGetInfoFromMemory(const uint8_t* data, size_t size, PdfPageInfo& info,
                           std::string* error = nullptr);
 
+// 探测「画板外还有内容」——AI 里放在画板之外的元素在预览里是看不到的，
+// 需要提示用户（防呆）。
+//
+// 实现：遍历页面所有对象的包围盒，取超出页面的最大值。
+// 不依赖 Illustrator，纯 PDFium 本地算完（毫秒级）。
+// 返回 false 表示拿不到（pdfium 版本没有编辑 API，或文件不是 PDF 兼容格式），
+// 调用方应回退到原来的 Illustrator 探测。
+bool PdfContentOverflow(const uint8_t* data, size_t size, int pageIndex,
+                        double& overflowPt, double& pageLongestPt);
+
 // 判断缓冲区是否是 PDF（%PDF- 或 Adobe 的 %!PS 都不算；AI 的 PDF 兼容文件以 %PDF 开头）
 bool LooksLikePdf(const uint8_t* data, size_t size);
 

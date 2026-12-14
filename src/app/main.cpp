@@ -63,6 +63,7 @@
 #include "ui/theme.h"
 #include "ui/tokens.h"
 #include "v233/ai_convert.h"
+#include "v233/pdf.h"
 #include "v233/version.h"
 
 namespace dim = v233::ui::dim;
@@ -502,7 +503,15 @@ public:
                              .arg(meta.loadMs)
                              .arg(meta.note.isEmpty() ? QString() : QStringLiteral("  [%1]").arg(meta.note)));
 
-        if (meta.formatName == QStringLiteral("AI")) startBoundsProbe(current_);
+        if (meta.formatName == QStringLiteral("AI")) {
+            // 常驻防呆：AI 的预览只渲染画板内的内容，画板外放的东西在预览里
+            // 根本不存在。先给一句温和的说明，startBoundsProbe 探到具体超出量
+            // 会把它覆盖成更明确的提示。
+            boundsHint_ = tr("只显示画板内内容，画板外若有元素需在 Illustrator 中查看");
+            updateFileLabel();
+            refreshSidebar();
+            startBoundsProbe(current_);
+        }
     }
 
     // ---------------------------------------------------------- 3D（V2.0）
@@ -678,6 +687,10 @@ public:
     void startBoundsProbe(const QString& path) {
         const QString probePath = path;
 
+        // 先走本地 PDFium 探测：遍历页面对象包围盒，毫秒级、不需要 Illustrator。
+        // 原实现要求 AI 正在运行，没装 AI 的机器上这个防呆提示永远不出现。
+        if (tryLocalBoundsProbe(probePath)) return;
+
         double overflow = 0.0, longest = 0.0;
         if (v233::AiReadCachedOverflow(probePath.toStdWString(), overflow, longest)) {
             applyOverflow(overflow, longest);
@@ -716,17 +729,42 @@ public:
                              QStringLiteral("--out"), outFile});
     }
 
+    // 本地探测 AI 的画板外内容（PDFium 遍历页面对象）。
+    // 返回 true 表示"已经得出结论并应用"（包括"没有超出"），调用方不必再找 Illustrator。
+    bool tryLocalBoundsProbe(const QString& path) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) return false;
+        const qint64 limit = 96LL * 1024 * 1024;   // 超大文件跳过，别为了提示读几百 MB
+        const QByteArray bytes = f.read(limit);
+        f.close();
+        if (bytes.size() < 64) return false;
+
+        double over = 0.0, longest = 0.0;
+        if (!v233::PdfContentOverflow(reinterpret_cast<const uint8_t*>(bytes.constData()),
+                                      size_t(bytes.size()), 0, over, longest)) {
+            return false;  // 不是 PDF 兼容格式 / pdfium 缺编辑 API → 交给上层回退
+        }
+        // 关键：AI 导出 PDF 兼容文件时会把画板外内容裁掉，PDF 层永远看不到。
+        // 探测到超出可以直接用（快）；探测不到**不能**当成"没有"——
+        // 必须继续走 Illustrator，只有它知道画板外放了什么。
+        if (over <= 0.5) return false;
+        applyOverflow(over, longest);
+        return true;
+    }
+
     void applyOverflow(double overflowPt, double artboardLongestPt) {
         if (overflowPt <= 0.5) {
-            boundsHint_.clear();
+            // 探测不到具体超出量 ≠ 一定没有（Illustrator 的可见边界只算画板内），
+            // 所以退回温和的常驻说明，而不是把提示清空。
+            boundsHint_ = tr("只显示画板内内容，画板外若有元素需在 Illustrator 中查看");
         } else {
             const double ratio = (artboardLongestPt > 1.0) ? overflowPt / artboardLongestPt : 0.0;
             if (ratio >= 0.05) {
-                boundsHint_ = tr("画板外还有内容（超出约 %1 个画板）")
+                boundsHint_ = tr("画板外还有内容（超出约 %1 个画板），需在 Illustrator 中查看")
                                   .arg(ratio, 0, 'f', ratio < 1.0 ? 1 : 0);
             } else {
                 boundsHint_ =
-                    tr("画板外还有内容（约 %1 pt）").arg(static_cast<int>(overflowPt + 0.5));
+                    tr("画板外还有内容（约 %1 pt），需在 Illustrator 中查看").arg(static_cast<int>(overflowPt + 0.5));
             }
         }
         updateFileLabel();

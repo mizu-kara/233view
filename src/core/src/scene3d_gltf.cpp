@@ -311,7 +311,7 @@ bool LoadGltf(const std::wstring& path, Scene& out, std::string* error) {
     const bool isGlb = dotPos != std::wstring::npos && path.substr(dotPos + 1) == L"glb";
     out.format = isGlb ? "GLB" : "glTF";
     if (out.missing_textures > 0) {
-        out.note = std::to_string(out.missing_textures) + " 张贴图未找到";
+        out.note = std::to_string(out.missing_textures) + " 张贴图未找到，已按白模显示";
     }
 
     cgltf_free(data);
