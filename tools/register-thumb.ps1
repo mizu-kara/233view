@@ -14,9 +14,12 @@ $ErrorActionPreference = 'Stop'
 # {7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}
 $CLSID = '{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}'
 $THUMB_HANDLER = '{e357fccd-a995-4576-b01f-234630154e96}'
-$EXTENSIONS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg', 
-                '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tif', '.tiff', 
-                '.ico', '.heic', '.heif', '.avif', '.jxr', '.wdp')
+# NOTE: .ico is deliberately NOT registered. Icon files carry the shell's own
+# icons for apps and folders; taking them over would stamp a format badge onto
+# other programs' icons. Windows renders .ico thumbnails natively.
+$EXTENSIONS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg',
+                '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tif', '.tiff',
+                '.heic', '.heif', '.avif', '.jxr', '.wdp')
 $NAME = '233View Thumbnail Provider'
 
 Add-Type -Namespace V233 -Name Shell -MemberDefinition @'
@@ -47,6 +50,14 @@ if ($Unregister) {
         $p = "$root\$ext\ShellEx\$THUMB_HANDLER"
         if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
     }
+    # Cleared even though it is no longer in $EXTENSIONS: earlier builds took
+    # .ico over, and Windows keeps the stale registration until it is removed.
+    $p = "$root\.ico\ShellEx\$THUMB_HANDLER"
+    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
+    # Also drop any ProgID that points at our CLSID without us registering it
+    # (AsepriteFile was found doing exactly that on a real machine).
+    $p = "$root\AsepriteFile\ShellEx\$THUMB_HANDLER"
+    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
     $p = "$root\CLSID\$CLSID"
     if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
 } else {
@@ -61,6 +72,15 @@ if ($Unregister) {
         New-Item -Path $p -Force | Out-Null
         Set-ItemProperty -LiteralPath $p -Name '(default)' -Value $CLSID
         "registered $ext -> $CLSID"
+    }
+    # Sweep registrations this build no longer creates. Without this, upgrading
+    # from a build that took .ico over leaves the badge on every program icon.
+    foreach ($stale in @("$root\.ico\ShellEx\$THUMB_HANDLER",
+                         "$root\AsepriteFile\ShellEx\$THUMB_HANDLER")) {
+        if (Test-Path -LiteralPath $stale) {
+            Remove-Item -LiteralPath $stale -Recurse -Force
+            "removed stale $stale"
+        }
     }
     "registered CLSID -> $dllPath  (scope=$Scope)"
 

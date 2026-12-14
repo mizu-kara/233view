@@ -114,7 +114,13 @@ Root: HKCU; Subkey: "Software\Classes\.gif\ShellEx\{{e357fccd-a995-4576-b01f-234
 Root: HKCU; Subkey: "Software\Classes\.bmp\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.tif\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.tiff\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\.ico\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
+; .ico is NOT registered: icon files are the shell's own icons for programs and
+; folders, and taking them over stamps a format badge onto other apps' icons.
+; This line removes the registration left by older builds (ValueType: none =
+; delete), so upgrading also heals an affected machine.
+Root: HKCU; Subkey: "Software\Classes\.ico\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: none; ValueName: ""; Flags: deletekey
+; Same for a ProgID found pointing at our CLSID without us registering it.
+Root: HKCU; Subkey: "Software\Classes\AsepriteFile\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: none; ValueName: ""; Flags: deletekey
 Root: HKCU; Subkey: "Software\Classes\.heic\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.heif\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.avif\ShellEx\{{e357fccd-a995-4576-b01f-234630154e96}"; ValueType: string; ValueName: ""; ValueData: "{{7F3B2C91-6E4D-4A85-9C1E-2B8D5F70A3C4}"; Flags: uninsdeletekey
