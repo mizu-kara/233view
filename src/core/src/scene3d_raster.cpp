@@ -340,7 +340,15 @@ bool Render(const Scene& scene, const Camera& cam_in, const RenderOptions& opt,
                         v = n0 * a.v + n1 * b.v + n2 * c.v;
                     }
                     float base[3];
-                    SampleTexture(m, u, v, base);
+                    if (opt.shade == ShadeMode::Clay) {
+                        // 白模：忽略贴图，统一中性白，只靠光照表现造型
+                        base[0] = base[1] = base[2] = 1.0f;
+                    } else if (opt.shade == ShadeMode::Wireframe) {
+                        // 网格：面用很浅的灰做底，边另外画（见本三角形循环末尾）
+                        base[0] = base[1] = base[2] = 0.93f;
+                    } else {
+                        SampleTexture(m, u, v, base);
+                    }
 
                     // 白模用半球光照：法线朝上偏亮、朝下偏暗，过渡柔和，
                     // 不像纯方向光那样在低模上出斑。方向光取绝对值（双面），
@@ -371,6 +379,37 @@ bool Render(const Scene& scene, const Camera& cam_in, const RenderOptions& opt,
                         dst[3] = uint8_t(Clamp01(alpha + dst[3] / 255.0f * (1.0f - alpha)) * 255.0f);
                     }
                 }
+            }
+
+            // 网格模式：三角形填完后再描三条边。
+            // 不做深度测试（线框本来就该看到背后的结构），但线宽按分辨率放大，
+            // 否则 96px 缩略图里只剩糊成一团的灰。
+            if (opt.shade == ShadeMode::Wireframe) {
+                const int thickness = (W >= 700) ? 2 : 1;
+                const float lineVal = 0.30f;  // 深灰
+                auto put = [&](int x, int y) {
+                    if (x < 0 || y < 0 || x >= W || y >= H) return;
+                    uint8_t* px = &out_bgra[(size_t(y) * W + x) * 4];
+                    const uint8_t v = uint8_t(Clamp01(lineVal) * 255.0f);
+                    px[0] = v; px[1] = v; px[2] = v; px[3] = 255;
+                };
+                auto drawEdge = [&](const VertexOut& p, const VertexOut& q) {
+                    float x0 = p.x, y0 = p.y, x1 = q.x, y1 = q.y;
+                    const float dx = x1 - x0, dy = y1 - y0;
+                    const int steps = int(std::max(std::fabs(dx), std::fabs(dy)));
+                    if (steps <= 0 || steps > 4000) return;
+                    const float sx = dx / float(steps), sy = dy / float(steps);
+                    for (int i = 0; i <= steps; ++i) {
+                        const int px = int(x0 + 0.5f), py = int(y0 + 0.5f);
+                        for (int ox = 0; ox < thickness; ++ox)
+                            for (int oy = 0; oy < thickness; ++oy) put(px + ox, py + oy);
+                        x0 += sx;
+                        y0 += sy;
+                    }
+                };
+                drawEdge(a, b);
+                drawEdge(b, c);
+                drawEdge(c, a);
             }
         }
     }

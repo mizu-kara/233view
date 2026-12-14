@@ -80,12 +80,19 @@ struct Camera {
     float fov_deg = 32.0f;
 };
 
+// 着色模式（看图器左下角那个按钮循环切换）
+enum class ShadeMode {
+    Material = 0,   // 有贴图用贴图；没有贴图则白模
+    Clay = 1,       // 一律白模（忽略贴图），只看造型
+    Wireframe = 2,  // 浅色面 + 深色边，看网格结构
+};
+
 struct RenderOptions {
     uint32_t width = 0;
     uint32_t height = 0;
     // 背景 RGBA（0-255）；nullptr 表示透明背景
     const uint8_t* bg_rgba = nullptr;
-    bool wireframe = false;
+    ShadeMode shade = ShadeMode::Material;
 };
 
 // ---- 加载（按扩展名分派；找不到对应解析器返回 false）----

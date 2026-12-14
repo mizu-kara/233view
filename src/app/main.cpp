@@ -511,6 +511,37 @@ public:
     bool is3d_ = false;
     v233::scene3d::Scene scene3d_;
     v233::scene3d::Camera cam3d_;
+    v233::scene3d::ShadeMode shadeMode_ = v233::scene3d::ShadeMode::Material;
+
+    // 左下角的「材质 / 白模 / 网格」按钮：由画布自绘 + hit-test。
+    // 不走 QPushButton —— QStackedWidget 的页会抢走子控件的事件，
+    // 按钮画得出来却点不中（实测点击穿透到画布、把模型转了）。
+    void updateShadeLabel() {
+        if (!canvas_) return;
+        QString text;
+        switch (shadeMode_) {
+            case v233::scene3d::ShadeMode::Clay: text = tr("白模"); break;
+            case v233::scene3d::ShadeMode::Wireframe: text = tr("网格"); break;
+            default: text = tr("材质"); break;
+        }
+        canvas_->setShadeLabel(is3d_ ? text : QString());
+    }
+
+    void cycleShadeMode() {
+        switch (shadeMode_) {
+            case v233::scene3d::ShadeMode::Material:
+                shadeMode_ = v233::scene3d::ShadeMode::Clay;
+                break;
+            case v233::scene3d::ShadeMode::Clay:
+                shadeMode_ = v233::scene3d::ShadeMode::Wireframe;
+                break;
+            default:
+                shadeMode_ = v233::scene3d::ShadeMode::Material;
+                break;
+        }
+        updateShadeLabel();
+        renderScene3D(false);
+    }
 
     void renderScene3D(bool interactive) {
         if (!is3d_) return;
@@ -525,6 +556,7 @@ public:
         opt.width = w;
         opt.height = h;
         opt.bg_rgba = nullptr;  // 透明底，画布会画棋盘格
+        opt.shade = shadeMode_;
         std::vector<uint8_t> bgra;
         std::string err;
         if (!v233::scene3d::Render(scene3d_, cam3d_, opt, bgra, &err)) {
@@ -559,6 +591,7 @@ public:
         is3d_ = true;
         cam3d_ = v233::scene3d::Camera{};
         canvas_->set3DMode(true);
+        updateShadeLabel();
         // 画布此刻还没完成布局（尺寸是旧值），延迟一拍再取景与渲染，
         // 否则会按 100x64 这种脏尺寸出图（和普通图片"fit 算出 2%"同源）。
         QTimer::singleShot(0, this, [this] {
@@ -577,6 +610,7 @@ public:
         is3d_ = false;
         scene3d_.clear();
         canvas_->set3DMode(false);
+        canvas_->setShadeLabel(QString());  // 非 3D 不显示模式按钮
     }
 
     // 「用编辑器打开」：按当前文件后缀找对应编辑器并启动。
@@ -871,6 +905,9 @@ private:
         });
         connect(canvas_, &CanvasWidget::orbitFinished, this, [this] {
             if (is3d_) renderScene3D(false);  // 松手出全分辨率
+        });
+        connect(canvas_, &CanvasWidget::shadeButtonClicked, this, [this] {
+            if (is3d_) cycleShadeMode();
         });
 
         sidebar_ = buildSidebar(central);

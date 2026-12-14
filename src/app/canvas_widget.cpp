@@ -161,6 +161,32 @@ void CanvasWidget::paintEvent(QPaintEvent*) {
         painter.setPen(QPen(v233::ui::C(v233::ui::Current().canvas_frame_border), 1));
         painter.drawRect(target.adjusted(-0.5, -0.5, 0.5, 0.5));
     }
+
+    // ---- 3D 模式：左下角的模式按钮（自绘，见头文件里的说明）----
+    if (!shadeLabel_.isEmpty()) {
+        const auto& th = v233::ui::Current();
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        const QFont f = painter.font();
+        QFontMetrics fm(f);
+        const int textW = fm.horizontalAdvance(shadeLabel_);
+        const int w = qMax(58, textW + 26);
+        const int hgt = 26;
+        shadeRect_ = QRect(12, height() - hgt - 12, w, hgt);
+
+        painter.setPen(QPen(v233::ui::C(th.border_strong), 1));
+        painter.setBrush(v233::ui::C(shadeHover_ ? th.bg_hover : th.bg_raised));
+        painter.drawRoundedRect(QRectF(shadeRect_), 6, 6);
+        painter.setPen(v233::ui::C(th.text_primary));
+        painter.drawText(shadeRect_, Qt::AlignCenter, shadeLabel_);
+        painter.setRenderHint(QPainter::Antialiasing, false);
+    }
+
+}
+
+void CanvasWidget::setShadeLabel(const QString& label) {
+    if (shadeLabel_ == label) return;
+    shadeLabel_ = label;
+    update();
 }
 
 void CanvasWidget::wheelEvent(QWheelEvent* event) {
@@ -168,8 +194,11 @@ void CanvasWidget::wheelEvent(QWheelEvent* event) {
     const int delta = event->angleDelta().y();
     if (delta == 0) return;
     if (is3d_) {
-        // 3D：滚轮拉近/推远相机（负号让"上滚=拉近"）
-        emit dollyRequested(float(std::pow(0.9985, delta)));
+        // 3D：滚轮拉近/推远。按「格」算而不是按原始 delta，
+        // 否则高精度滚轮（delta=15）几乎没反应、普通滚轮又太猛。
+        // 每格 10%，上滚拉近。
+        const float steps = float(delta) / 120.0f;
+        emit dollyRequested(float(std::pow(1.10f, -steps)));
         event->accept();
         return;
     }
@@ -180,6 +209,14 @@ void CanvasWidget::wheelEvent(QWheelEvent* event) {
 }
 
 void CanvasWidget::mousePressEvent(QMouseEvent* event) {
+    // 模式按钮优先：点在按钮上就切换，不进入拖拽
+    if (event->button() == Qt::LeftButton && !shadeLabel_.isEmpty() &&
+        shadeRect_.contains(event->position().toPoint())) {
+        emit shadeButtonClicked();
+        event->accept();
+        return;
+    }
+
     if (event->button() == Qt::LeftButton && !image_.isNull()) {
         dragging_ = true;
         dragStartMouse_ = event->position();
@@ -189,12 +226,19 @@ void CanvasWidget::mousePressEvent(QMouseEvent* event) {
 }
 
 void CanvasWidget::mouseMoveEvent(QMouseEvent* event) {
+    // 按钮悬停反馈（未拖拽时也生效）
+    if (!shadeLabel_.isEmpty() && !dragging_) {
+        const bool on = shadeRect_.contains(event->position().toPoint());
+        if (on != shadeHover_) setShadeHovered(on);
+    }
     if (!dragging_) return;
     if (is3d_) {
-        // 3D：水平拖拽绕 Y、垂直拖拽抬头/低头。0.4 度/像素，手感接近 Blender。
+        // 3D：水平拖拽绕 Y 轴、垂直拖拽改俯仰。
+        // 之前把两个轴对调了（水平拖拽在改俯仰），手感完全错乱。
+        // patch 取负号：鼠标向上拖 = 看到模型顶部（相机抬高），符合直觉。
         const QPointF d = event->position() - dragStartMouse_;
         if (d.x() != 0 || d.y() != 0) {
-            emit orbitRequested(float(d.y() * 0.4), float(d.x() * 0.4));
+            emit orbitRequested(float(d.x() * 0.4f), float(-d.y() * 0.4f));
             dragStartMouse_ = event->position();
         }
         return;

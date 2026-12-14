@@ -28,6 +28,12 @@ public:
     void set3DMode(bool on);
     bool is3DMode() const { return is3d_; }
 
+    // 左下角的模式按钮（"材质"/"白模"/"网格"）。
+    // 自绘而不是塞 QPushButton：QStackedWidget 的页会抢走子控件的鼠标事件，
+    // 按钮画得出来却点不中（实测点击穿透到画布，把模型转了）。
+    void setShadeLabel(const QString& label);
+    void setShadeHovered(bool on) { shadeHover_ = on; update(); }
+
 public slots:
     void fitToWindow();
     void zoomToActual();
@@ -45,6 +51,7 @@ signals:
     void orbitRequested(float dYawDeg, float dPitchDeg);
     void dollyRequested(float factor);
     void orbitFinished();
+    void shadeButtonClicked();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -68,4 +75,7 @@ private:
     bool fitMode_ = true;
     int rotation_ = 0;  // 0/90/180/270
     bool is3d_ = false;  // 3D 模型：拖拽旋转、滚轮推拉
+    QString shadeLabel_;   // 空 = 不画模式按钮
+    QRect shadeRect_;      // 按钮矩形（控件坐标），paint 时更新
+    bool shadeHover_ = false;
 };
