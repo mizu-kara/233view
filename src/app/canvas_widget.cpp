@@ -233,12 +233,12 @@ void CanvasWidget::mouseMoveEvent(QMouseEvent* event) {
     }
     if (!dragging_) return;
     if (is3d_) {
-        // 3D：水平拖拽绕 Y 轴、垂直拖拽改俯仰。
-        // 之前把两个轴对调了（水平拖拽在改俯仰），手感完全错乱。
-        // patch 取负号：鼠标向上拖 = 看到模型顶部（相机抬高），符合直觉。
+        // 3D：模型跟随鼠标方向转（往左拖就往左转、往上拖就看顶部）。
+        // yaw 取负：yaw 增大是相机逆时针绕 Y，画面上等于模型向左转，
+        // 所以「跟随」需要反向。俯仰同理取负。
         const QPointF d = event->position() - dragStartMouse_;
         if (d.x() != 0 || d.y() != 0) {
-            emit orbitRequested(float(d.x() * 0.4f), float(-d.y() * 0.4f));
+            emit orbitRequested(float(-d.x() * 0.4f), float(-d.y() * 0.4f));
             dragStartMouse_ = event->position();
         }
         return;
