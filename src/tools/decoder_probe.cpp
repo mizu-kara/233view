@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "v233/decoder_registry.h"
+#include "v233/pdf.h"
 #include "v233/image_wic.h"
 #include "v233/image_wic.h"
 
@@ -159,6 +160,18 @@ int wmain(int argc, wchar_t** argv) {
     const std::wstring mode = argv[1];
     const std::wstring dir = argv[2];
 
+    // 必须在插件初始化之前设：PdfInitialize 全进程只做一次，
+    // 一旦按 exe 目录（build\）找过并失败，后面再设就晚了。
+    // pdfium.dll 通常和解码器目录同级（dist\pdfium.dll 与 dist\decoders\)。
+    {
+        // 必须传绝对路径：PdfInitialize 用 LoadLibraryW 时相对路径的
+        // 解析基准是当前工作目录，与 exe 目录不一定相同。
+        wchar_t absDir[MAX_PATH] = {0};
+        const std::wstring parent = DirOf(dir);
+        if (!parent.empty() && GetFullPathNameW(parent.c_str(), MAX_PATH, absDir, nullptr) > 0) {
+            v233::PdfSetLibraryDirectory(absDir);
+        }
+    }
     v233::plugin::Initialize(dir);
     const auto& all = v233::plugin::All();
     const auto& fails = v233::plugin::Failures();
@@ -225,7 +238,14 @@ int wmain(int argc, wchar_t** argv) {
     ctx.head = head.data();
     ctx.headSize = head.size();
     ctx.fileSize = fileSize;
-    ctx.appDir = ExeDir();
+    // appDir 是插件用来定位 pdfium.dll 等依赖的目录（插件内部会调
+    // PdfSetLibraryDirectory）。这里必须给"解码器目录的父目录"（dist\），
+    // 而不是本 exe 所在目录（build\）—— 后者没有 pdfium.dll，
+    // 所有 PDF/AI 都会报 "pdfium.dll not found"。
+    // 注意：core 编了两份（/MT 给插件、/MD 给看图器），g_libraryDir 是各自独立的，
+    // 所以在 probe 里调 PdfSetLibraryDirectory 对插件无效，必须靠 appDir 传进去。
+    const std::wstring pdfiumDir = DirOf(dir);
+    ctx.appDir = pdfiumDir.empty() ? ExeDir() : pdfiumDir;
     ctx.page = page;
     ctx.targetLongest = target;
 
