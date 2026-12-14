@@ -70,24 +70,6 @@ namespace dim = v233::ui::dim;
 
 namespace {
 
-bool IsIllustratorRunning() {
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snap == INVALID_HANDLE_VALUE) return false;
-    PROCESSENTRY32W pe{};
-    pe.dwSize = sizeof(pe);
-    bool found = false;
-    if (Process32FirstW(snap, &pe)) {
-        do {
-            if (_wcsicmp(pe.szExeFile, L"Illustrator.exe") == 0) {
-                found = true;
-                break;
-            }
-        } while (Process32NextW(snap, &pe));
-    }
-    CloseHandle(snap);
-    return found;
-}
-
 QStringList ImageFilters() {
     return {QStringLiteral("*.png"),  QStringLiteral("*.jpg"),  QStringLiteral("*.jpeg"),
             QStringLiteral("*.bmp"),  QStringLiteral("*.gif"),  QStringLiteral("*.webp"),
@@ -707,42 +689,15 @@ public:
         // 原实现要求 AI 正在运行，没装 AI 的机器上这个防呆提示永远不出现。
         if (tryLocalBoundsProbe(probePath)) return;
 
+        // 读旧的缓存（如果之前探测留下过结果就直接用，不发起任何外部调用）
         double overflow = 0.0, longest = 0.0;
         if (v233::AiReadCachedOverflow(probePath.toStdWString(), overflow, longest)) {
             applyOverflow(overflow, longest);
             return;
         }
-        if (!IsIllustratorRunning()) return;
-
-        const QString helper =
-            QCoreApplication::applicationDirPath() + QStringLiteral("/233Render.exe");
-        if (!QFileInfo::exists(helper)) return;
-
-        const QString outFile =
-            QString::fromStdWString(v233::AiBoundsCachePathFor(probePath.toStdWString()));
-        if (outFile.isEmpty()) return;
-
-        if (boundsProc_) {
-            boundsProc_->kill();
-            boundsProc_->deleteLater();
-            boundsProc_ = nullptr;
-        }
-
-        auto* proc = new QProcess(this);
-        boundsProc_ = proc;
-        connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
-                [this, probePath, proc](int code, QProcess::ExitStatus) {
-                    if (code == 0) {
-                        double ov = 0.0, lng = 0.0;
-                        if (v233::AiReadCachedOverflow(probePath.toStdWString(), ov, lng)) {
-                            applyOverflow(ov, lng);
-                        }
-                    }
-                    if (boundsProc_ == proc) boundsProc_ = nullptr;
-                    proc->deleteLater();
-                });
-        proc->start(helper, {QStringLiteral("--ai-bounds"), QStringLiteral("--in"), probePath,
-                             QStringLiteral("--out"), outFile});
+        // 刻意不再调用 Illustrator：通过 COM 拉起 AI 会让 Adobe 弹出订阅授权校验，
+        // 用户只是浏览一个文件就被弹窗。宁可这里只给温和的常驻说明。
+        applyOverflow(0.0, 0.0);
     }
 
     // 本地探测 AI 的画板外内容（PDFium 遍历页面对象）。
@@ -2078,7 +2033,6 @@ private:
     QString currentNote_;
     QString boundsHint_;
     ImageMeta meta_;
-    QProcess* boundsProc_ = nullptr;
     bool sidebarVisible_ = true;
     int pageCount_ = 1;
     int pageIndex_ = 0;

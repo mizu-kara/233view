@@ -154,26 +154,15 @@ static v233_status Decode(const v233_request* req, v233_result* out) {
 
     const bool isAi = v233::LooksLikeIllustrator(data.data(), data.size());
 
-    // ---- 未勾"创建 PDF 兼容文件"的 AI：先让 Illustrator 转一份 ----
-    std::wstring tempPath;
-    bool tempCleanup = false;
+    // ---- 未勾"创建 PDF 兼容文件"的 AI ----
+    // 这里**绝不**调用 Illustrator：COM 自动化会让 Adobe 弹出订阅授权校验，
+    // 浏览一个文件不该惊动授权系统。缩略图直接降级成格式图标，
+    // 看图器那边会给用户明确的处理提示。
     if (v233::LooksLikeAiStub(data.data(), data.size())) {
-        std::wstring source;
-        if (!Materialize(req, data, source, tempCleanup)) {
-            SetError(out, "无法准备转换源");
-            return V233_ERR_IO;
-        }
-        const std::wstring helperDir = req->app_dir ? req->app_dir : L"";
-        std::wstring converted;
-        std::string err;
-        const bool ok =
-            v233::AiEnsureConverted(source, helperDir, kConvertTimeoutMs, converted, &err);
-        if (tempCleanup) DeleteFileW(source.c_str());
-        if (!ok || !ReadFileBytes(converted, data)) {
-            SetError(out, err.empty() ? "此 .ai 需要 Illustrator 转换" : err.c_str());
-            return V233_ERR_UNAVAILABLE;
-        }
-        CopyString(out->note, sizeof(out->note), "已用 Illustrator 生成预览");
+        SetError(out,
+                 "此 .ai 保存时未勾选「创建 PDF 兼容文件」，无法自动预览。"
+                 "用 Illustrator 重新保存并勾选该选项即可");
+        return V233_ERR_UNAVAILABLE;
     }
 
     // ---- 渲染 ----

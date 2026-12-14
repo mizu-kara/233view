@@ -144,6 +144,13 @@ void EdgeOverlay::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::Antialiasing, true);
     const QRectF box(0, 0, width(), height());
 
+    // 错误态铺一层底：加载失败时画布通常还停在空状态页，
+    // 那里有"把图片拖到这里"之类的示例文字，不盖住会和错误提示叠在一起
+    // （实测两行字糊成一团）。
+    if (center_ == Center::Error) {
+        p.fillRect(rect(), ui::C(ui::Current().bg_canvas));
+    }
+
     switch (center_) {
         case Center::Loading: paintLoading(p, box); break;
         case Center::Error:   paintError(p, box); break;
