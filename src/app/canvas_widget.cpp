@@ -57,7 +57,10 @@ void CanvasWidget::fitToWindow() {
     if (image_.isNull() || width() <= 0 || height() <= 0) return;
     const double sx = static_cast<double>(width()) / image_.width();
     const double sy = static_cast<double>(height()) / image_.height();
-    scale_ = std::clamp(std::min(sx, sy), kMinScale, kMaxScale);
+    // 小图不放大：把 200×150 的图撑满 1000px 画布只会让它看起来糊。
+    // 大图仍然缩小到适应窗口（fit），所以这里只钳上限。
+    const double fit = std::min(sx, sy);
+    scale_ = std::clamp(std::min(fit, 1.0), kMinScale, kMaxScale);
     // 居中
     offset_ = QPointF((width() - image_.width() * scale_) / 2.0,
                       (height() - image_.height() * scale_) / 2.0);

@@ -427,7 +427,23 @@ public:
         QImage img;
         ImageMeta meta;
         QString error;
-        const bool ok = LoadImageFile(path, pageIndex, img, meta, error);
+        // 矢量格式（PDF / AI / EPS / SVG）默认按 1pt = 1px 光栅化，
+        // 240pt 的 AI 只出 240px，显示时放大会糊。这里按画布尺寸要分辨率，
+        // 留 1.5 倍余量（用户常放大一点看细节），上限 4096 控制内存。
+        // 位图格式仍用原始分辨率（targetLongest = 0），
+        // 否则大 PSD 会被无谓地降采样。
+        static const QStringList kVectorExts = {QStringLiteral("pdf"), QStringLiteral("ai"),
+                                                QStringLiteral("eps"), QStringLiteral("svg")};
+        uint32_t decodeTarget = 0;
+        if (kVectorExts.contains(QFileInfo(path).suffix().toLower()) && canvas_) {
+            const double dpr = canvas_->devicePixelRatioF();
+            const int canvasLong = qMax(canvas_->width(), canvas_->height());
+            const int want = int(canvasLong * dpr * 1.5);
+            // 下限 2048：加载极早时画布还没布局（尺寸是脏值），
+            // 全靠这个下限保证矢量图不会按 1pt=1px 出来再被放大。
+            decodeTarget = uint32_t(qBound(2048, want, 4096));
+        }
+        const bool ok = LoadImageFile(path, pageIndex, img, meta, error, decodeTarget);
         QApplication::restoreOverrideCursor();
 
         if (!ok) {
