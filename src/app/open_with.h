@@ -11,6 +11,7 @@
 
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 namespace v233 {
 namespace openwith {
@@ -22,11 +23,24 @@ struct Editor {
     bool fromUser = false;  // 来自用户覆盖
 };
 
+// 一个候选项（同一格式可以装多个版本，例如 Photoshop 2026 / 2027）
+struct EditorCandidate {
+    QString exePath;
+    QString displayName;  // "Photoshop 2027"
+    QString version;      // 年份（如 "2027"）；取不到为空
+    QString source;       // override / app_paths / scan
+    bool exists = false;
+    bool recommended = false;  // 自动选择时会用的那个
+};
+
 // 该扩展名（含点，如 ".psd"）的首选编辑器；找不到时 exePath 为空
 Editor Find(const QString& ext);
 
 // 该格式的所有候选（用于设置页列表 / 多编辑器切换）
 QStringList Candidates(const QString& ext);
+
+// 带版本 / 来源 / 是否推荐的完整候选列表（MCP 与设置页共用）
+QVector<EditorCandidate> CandidatesDetailed(const QString& ext);
 
 // 启动编辑器打开文件。成功返回 true；失败写 err。
 // 注意：路径白名单在调用方（MCP 侧）负责，这里只管启动。

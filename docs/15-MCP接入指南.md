@@ -10,7 +10,7 @@
 ## 1. 它在哪、能做什么
 
 `233View.Mcp.exe` 与 `233View.exe` 同目录（安装版在
-`%LOCALAPPDATA%\Programs\233View\`）。四个工具，全部**只读**：
+`%LOCALAPPDATA%\Programs\233View\`）。原本只有四个**只读**工具：
 
 | 工具 | 干什么 | 什么时候用 |
 |---|---|---|
@@ -18,6 +18,21 @@
 | `v233_info` | 元数据 + 可选统计（`flat_ratio` / 主色） | 先判断"要不要看图、看多细" |
 | `v233_render` | 渲染成 PNG/JPEG（base64） | agent 需要真的看到画面 |
 | `v233_doctor` | 本机能力（解码器 / 白名单 / 工具） | 排查"为什么这个格式不通" |
+
+### 2.1 新增：设置读写（v2.1.0）
+
+| 工具 | 干什么 |
+|---|---|
+| `v233_get_settings` | 看当前主题/语言/缓存上限、各格式打开方式、可写设置项 |
+| `v233_list_editors {ext}` | 列出该格式所有已装版本（如 Photoshop 2026 / 2027），带 exe_path / version / recommended |
+| `v233_set_open_with {ext, exe_path, confirm?}` | 改「用…打开」；默认 dry-run，用户确认后带 `confirm:true` |
+| `v233_reset_open_with {ext, confirm?}` | 恢复自动探测 |
+| `v233_set_setting {key, value, confirm?}` | 改 `theme` / `language` / `cache_cap_mb` |
+| `v233_undo_last_setting {confirm?}` | 撤销上一次经 MCP 修改的设置（最多 20 条历史） |
+
+设置页 **设置 → AI / MCP** 里有「启用 MCP 连接」「允许 AI 修改 233View 设置」两个开关、
+连接状态、一键复制配置和给 AI 的固定说明。设置写入只改 `settings.ini` 的白名单键，
+不改系统文件关联、不写用户文件；每次写入留审计与撤销记录。
 
 **访问范围**：仅 `图片`、`桌面`、`下载`、`文档` 四个用户目录，越界直接拒绝
 （返回 `path_not_allowed`）。这是硬约束，不是提示。

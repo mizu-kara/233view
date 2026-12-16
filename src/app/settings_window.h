@@ -16,6 +16,7 @@
 class QLabel;
 class QPushButton;
 class QScrollArea;
+class QTimer;
 class QVBoxLayout;
 class QWidget;
 
@@ -41,6 +42,7 @@ public:
 
     void present();        // 显示 + 提到前台 + 刷新动态状态
     void refreshTheme();   // 外部（系统）主题变化后重画
+    void reloadFromSettings();  // 外部（MCP）改了设置后重新读取并刷新
 
 protected:
     void showEvent(QShowEvent* e) override;
@@ -63,6 +65,7 @@ private:
     QWidget* buildPageGeneral();
     QWidget* buildPageDefault();
     QWidget* buildPageOpenWith();
+    QWidget* buildPageMcp();
     // 检查更新（V1.2）：异步，完成后调用 done 恢复按钮状态
     void doCheckUpdate(std::function<void()> done);
     QWidget* buildPageWiki();
@@ -73,6 +76,7 @@ private:
     void refreshDefaultState();
     void refreshThumbState();
     void refreshCacheUsage();
+    void refreshMcpState();
     void showToast(const QString& text, bool ok);
 
     int page_ = 0;
@@ -96,6 +100,14 @@ private:
     QLabel* thumbStatus_ = nullptr;
     QLabel* cacheUsage_[3] = {nullptr, nullptr, nullptr};
     QLabel* wikiState_ = nullptr;
+    QLabel* mcpStatus_ = nullptr;
+    QLabel* mcpDetail_ = nullptr;
+    QLabel* mcpCall_ = nullptr;
+    QLabel* mcpVersion_ = nullptr;
+    QLabel* mcpHistory_ = nullptr;
+    QLabel* mcpPath_ = nullptr;
+    QPushButton* mcpUndoBtn_ = nullptr;
+    QTimer* mcpTimer_ = nullptr;
     QFutureWatcher<QPair<qint64, int>>* cacheWatcher_ = nullptr;
 };
 

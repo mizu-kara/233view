@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(233View VERSION 2.0.8 LANGUAGES C CXX)
+project(233View VERSION 2.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -245,6 +245,10 @@ if(V233_BUILD_APP)
             src/app/edge_overlay.h
             src/app/open_with.cpp
             src/app/open_with.h
+            src/app/mcp_control.cpp
+            src/app/mcp_control.h
+            src/app/agent_pipe.cpp
+            src/app/agent_pipe.h
             src/app/updater.cpp
             src/app/updater.h
         )
@@ -268,6 +272,16 @@ if(V233_BUILD_APP)
             src/mcp/tools.h
             src/app/image_loader.cpp
             src/app/image_loader.h
+            src/app/open_with.cpp
+            src/app/open_with.h
+            src/app/settings_data.cpp
+            src/app/settings_data.h
+            src/app/log.cpp
+            src/app/log.h
+            src/app/mcp_control.cpp
+            src/app/mcp_control.h
+            src/app/agent_pipe.cpp
+            src/app/agent_pipe.h
         )
         set_target_properties(233View.Mcp PROPERTIES
             MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"

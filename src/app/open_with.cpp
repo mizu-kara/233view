@@ -2,10 +2,13 @@
 #include "open_with.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFileInfo>
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
+
+#include <algorithm>
 
 #include "log.h"
 #include "settings_data.h"
@@ -66,6 +69,24 @@ QStringList KnownLocations(const QString& exeName) {
         QString direct = root + QLatin1Char('/') + exeName;
         if (QFileInfo::exists(direct)) hits << direct;
 
+        // 新版 Adobe 布局：Program Files\Adobe\Adobe Photoshop 2027\Photoshop.exe
+        // （2026 与 2027 共存时两个都要扫到，才能给用户/AI 选版本）
+        QDir adobe(root + QStringLiteral("/Adobe"));
+        if (adobe.exists()) {
+            const QString base = QFileInfo(exeName).completeBaseName();
+            for (const QString& sub :
+                 adobe.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                if (!sub.contains(base, Qt::CaseInsensitive)) continue;
+                const QString dir = adobe.absoluteFilePath(sub);
+                QDirIterator it(dir, QStringList{exeName}, QDir::Files,
+                                QDirIterator::Subdirectories);
+                while (it.hasNext()) {
+                    it.next();
+                    hits << it.filePath();
+                }
+            }
+        }
+
         for (const char* product : kAdobeProducts) {
             QDir dir(root + QLatin1Char('/') + QString::fromLatin1(product));
             if (!dir.exists()) continue;
@@ -78,6 +99,9 @@ QStringList KnownLocations(const QString& exeName) {
                 const QString p2 = dir.absolutePath() + QLatin1Char('/') + sub +
                                    QStringLiteral("/Contents/Windows/") + exeName;
                 if (QFileInfo::exists(p2)) hits << p2;
+                const QString p3 = dir.absolutePath() + QLatin1Char('/') + sub +
+                                   QStringLiteral("/Support Files/Contents/Windows/") + exeName;
+                if (QFileInfo::exists(p3)) hits << p3;
             }
         }
     }
@@ -111,24 +135,34 @@ QString FromAppPaths(const QString& exeName) {
     return QString();
 }
 
+QString YearFromPath(const QString& path) {
+    const QString norm = QDir::fromNativeSeparators(path);
+    for (const QString& part : norm.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+        for (int i = 0; i + 4 <= part.size(); ++i) {
+            if (part.at(i) != QLatin1Char('2') || part.at(i + 1) != QLatin1Char('0')) continue;
+            bool allDigits = true;
+            for (int j = 0; j < 4; ++j) {
+                if (!part.at(i + j).isDigit()) { allDigits = false; break; }
+            }
+            if (allDigits) return part.mid(i, 4);
+        }
+    }
+    return QString();
+}
+
 QString DisplayNameFor(const QString& exePath) {
     const QFileInfo fi(exePath);
     QString base = fi.completeBaseName();  // Photoshop / Aseprite
-    // 目录里带年份的（Adobe Photoshop 2024）用目录名补充
-    const QString parent = fi.dir().dirName();
-    if (parent.contains(QStringLiteral("20"))) {
-        for (int i = 0; i + 4 <= parent.size(); ++i) {
-            bool allDigits = true;
-            for (int j = 0; j < 4; ++j) {
-                if (!parent.at(i + j).isDigit()) { allDigits = false; break; }
-            }
-            if (allDigits) {
-                base += QLatin1Char(' ') + parent.mid(i, 4);
-                break;
-            }
-        }
-    }
+    // 目录里带年份的（Adobe Photoshop 2024）用路径里的年份补充
+    const QString year = YearFromPath(exePath);
+    if (!year.isEmpty() && !base.contains(year)) base += QLatin1Char(' ') + year;
     return base;
+}
+
+int SourceRank(const QString& source) {
+    if (source == QStringLiteral("override")) return 0;
+    if (source == QStringLiteral("app_paths")) return 1;
+    return 2;
 }
 
 // settings.ini 的 open/<ext> 覆盖
@@ -165,61 +199,80 @@ void ClearUserOverride(const QString& ext) {
     s.sync();
 }
 
-Editor Find(const QString& ext) {
-    Editor e;
+QVector<EditorCandidate> CandidatesDetailed(const QString& ext) {
+    QVector<EditorCandidate> out;
     const FormatRule* rule = RuleFor(ext);
-    if (!rule) return e;
+    if (!rule) return out;
 
-    // 3) 用户覆盖优先（最高）
-    const QString user = UserOverride(ext);
-    if (!user.isEmpty() && QFileInfo::exists(user)) {
-        e.exePath = user;
-        e.displayName = DisplayNameFor(user) + QStringLiteral(" · 手动指定");
-        e.fromUser = true;
-        return e;
-    }
+    auto canonicalKey = [](const QString& p) {
+        const QString canon = QFileInfo(p).canonicalFilePath();
+        return (canon.isEmpty() ? QDir::cleanPath(p) : canon).toLower();
+    };
+    auto add = [&out, &canonicalKey](const QString& p, const QString& source) {
+        if (p.isEmpty() || !QFileInfo::exists(p)) return;
+        const QString key = canonicalKey(p);
+        for (auto& c : out) {
+            if (canonicalKey(c.exePath) == key) {
+                // 同一个程序可能同时被注册表和目录扫描命中，保留更权威的来源
+                if (SourceRank(source) < SourceRank(c.source)) c.source = source;
+                return;
+            }
+        }
+        EditorCandidate c;
+        c.exePath = QDir::toNativeSeparators(p);
+        c.displayName = DisplayNameFor(p);
+        c.version = YearFromPath(p);
+        c.source = source;
+        c.exists = true;
+        out.push_back(c);
+    };
 
-    // 1) App Paths
-    QString hit = FromAppPaths(QString::fromLatin1(rule->primary));
-    if (hit.isEmpty() && rule->secondary[0]) {
-        hit = FromAppPaths(QString::fromLatin1(rule->secondary));
+    // 用户覆盖永远是第一优先
+    add(UserOverride(ext), QStringLiteral("override"));
+    add(FromAppPaths(QString::fromLatin1(rule->primary)), QStringLiteral("app_paths"));
+    if (rule->secondary[0]) {
+        add(FromAppPaths(QString::fromLatin1(rule->secondary)), QStringLiteral("app_paths"));
     }
-    if (hit.isEmpty()) {
-        // 2) 内置候选目录
-        const QStringList cands = KnownLocations(QString::fromLatin1(rule->primary));
-        if (!cands.isEmpty()) hit = cands.first();
-        else if (rule->secondary[0]) {
-            const QStringList s2 = KnownLocations(QString::fromLatin1(rule->secondary));
-            if (!s2.isEmpty()) hit = s2.first();
+    for (const QString& p : KnownLocations(QString::fromLatin1(rule->primary))) {
+        add(p, QStringLiteral("scan"));
+    }
+    if (rule->secondary[0]) {
+        for (const QString& p : KnownLocations(QString::fromLatin1(rule->secondary))) {
+            add(p, QStringLiteral("scan"));
         }
     }
-    if (!hit.isEmpty()) {
-        e.exePath = hit;
-        e.displayName = DisplayNameFor(hit);
-    }
+
+    // 多版本共存：年份新的在前，同年份时 App Paths 在目录扫描之前
+    std::stable_sort(out.begin(), out.end(),
+                     [](const EditorCandidate& a, const EditorCandidate& b) {
+                         const bool ao = a.source == QStringLiteral("override");
+                         const bool bo = b.source == QStringLiteral("override");
+                         if (ao != bo) return ao;
+                         const int va = a.version.toInt();
+                         const int vb = b.version.toInt();
+                         if (va != vb) return va > vb;
+                         return SourceRank(a.source) < SourceRank(b.source);
+                     });
+    if (!out.isEmpty()) out.first().recommended = true;
+    return out;
+}
+
+Editor Find(const QString& ext) {
+    Editor e;
+    if (!RuleFor(ext)) return e;
+    const QVector<EditorCandidate> cands = CandidatesDetailed(ext);
+    if (cands.isEmpty()) return e;
+    const EditorCandidate& c = cands.first();
+    e.exePath = c.exePath;
+    e.displayName = c.displayName;
+    e.fromUser = c.source == QStringLiteral("override");
+    if (e.fromUser) e.displayName += QStringLiteral(" · 手动指定");
     return e;
 }
 
 QStringList Candidates(const QString& ext) {
     QStringList out;
-    const FormatRule* rule = RuleFor(ext);
-    if (!rule) return out;
-
-    auto push = [&out](const QString& p) {
-        if (p.isEmpty()) return;
-        if (!out.contains(p, Qt::CaseInsensitive)) out << p;
-    };
-
-    const QString user = UserOverride(ext);
-    if (!user.isEmpty() && QFileInfo::exists(user)) push(user);
-
-    push(FromAppPaths(QString::fromLatin1(rule->primary)));
-    if (rule->secondary[0]) push(FromAppPaths(QString::fromLatin1(rule->secondary)));
-
-    for (const QString& p : KnownLocations(QString::fromLatin1(rule->primary))) push(p);
-    if (rule->secondary[0]) {
-        for (const QString& p : KnownLocations(QString::fromLatin1(rule->secondary))) push(p);
-    }
+    for (const EditorCandidate& c : CandidatesDetailed(ext)) out << c.exePath;
     return out;
 }
 

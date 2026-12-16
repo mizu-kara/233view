@@ -51,6 +51,7 @@
 #include <functional>
 
 #include "canvas_widget.h"
+#include "agent_pipe.h"
 #include "edge_overlay.h"
 #include "open_with.h"
 #include "v233/scene3d.h"
@@ -296,6 +297,25 @@ public:
         if (qEnvironmentVariableIsSet("V233_HUD_DEMO")) {
             const int pct = qEnvironmentVariableIntValue("V233_HUD_DEMO");
             QTimer::singleShot(600, this, [this, pct] { showZoomHud(pct / 100.0); });
+        }
+
+        // 本机状态通道：接受 233View.Mcp 的连接，设置页显示连接状态
+        v233::agentpipe::StartServer();
+        v233::agentpipe::SetSettingsChangedHook([this] {
+            QMetaObject::invokeMethod(
+                this, [this] { onExternalSettingsChanged(); }, Qt::QueuedConnection);
+        });
+    }
+
+    void onExternalSettingsChanged() {
+        if (settingsWin_) {
+            settingsWin_->reloadFromSettings();
+        } else {
+            v233::cfg::Config::Get().Load();
+            v233::i18n::Set(v233::cfg::Config::Get().lang);
+            v233::ui::SetMode(v233::cfg::Config::Get().theme);
+            applyTheme();
+            retranslate();
         }
     }
 

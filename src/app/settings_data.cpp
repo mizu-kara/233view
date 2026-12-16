@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -170,6 +171,17 @@ void Config::Save() const {
     // 2. 写 tmp 并 flush
     {
         QSettings out(tmp, QSettings::IniFormat);
+        // 保留本类不认识的键（open/<ext>、mcp/* 等）：AI / 打开方式页会写这些键，
+        // 旧实现会整文件重写并把它们抹掉。
+        static const QSet<QString> managed = {
+            QStringLiteral("general/schema_version"), QStringLiteral("ui/language"),
+            QStringLiteral("ui/last_page"), QStringLiteral("ui/window_w"),
+            QStringLiteral("ui/window_h"), QStringLiteral("appearance/theme"),
+            QStringLiteral("appearance/ui_scale"), QStringLiteral("cache/auto_clean_mb")};
+        QSettings existing(primary, QSettings::IniFormat);
+        for (const QString& key : existing.allKeys()) {
+            if (!managed.contains(key)) out.setValue(key, existing.value(key));
+        }
         out.setValue(QStringLiteral("general/schema_version"), 1);
         out.setValue(QStringLiteral("ui/language"), LangCode(lang));
         out.setValue(QStringLiteral("ui/last_page"), lastPage);

@@ -4,12 +4,14 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDateTime>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -20,8 +22,12 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
@@ -42,6 +48,8 @@
 #include "i18n.h"
 #include "log.h"
 #include "open_with.h"
+#include "mcp_control.h"
+#include "agent_pipe.h"
 #include "ui/icons.h"
 #include "updater.h"
 #include "settings_data.h"
@@ -71,6 +79,25 @@ QString FillBracket(QString text, const QString& value) {
     if (l < 0 || r < 0) return text + value;
     text.replace(l, r - l + 1, value);
     return text;
+}
+
+// 一行里有多个 [占位符] 时按顺序替换
+QString FillBrackets(QString text, const QStringList& values) {
+    for (const QString& value : values) {
+        const int l = text.indexOf(QLatin1Char('['));
+        const int r = text.indexOf(QLatin1Char(']'), l);
+        if (l < 0 || r < 0) break;
+        text.replace(l, r - l + 1, value);
+    }
+    return text;
+}
+
+QString FormatSpan(qint64 ms) {
+    if (ms < 0) ms = 0;
+    const qint64 sec = ms / 1000;
+    if (sec < 60) return QStringLiteral("%1 s").arg(sec);
+    if (sec < 3600) return QStringLiteral("%1 min").arg(sec / 60);
+    return QStringLiteral("%1 h").arg(sec / 3600);
 }
 
 // 09 的状态串自带 ✅/⬜/⚠；表格里换成更贴画板的 ✓/◇/△（符号 + 文字，不只靠颜色）
@@ -567,6 +594,23 @@ const badge::FormatStyle* FormatStyleFor(const char* text) {
 
 }  // namespace
 
+// 分区索引：所有 switch 必须用这些常量，不要再写魔法数字——
+// 2026-12-13 加「打开方式」时 buildFooter 的 case 3 没跟着改，
+// 结果缓存页的「恢复本页默认」不生效、百科页点它反而重置了缓存上限。
+namespace {
+enum PageIndex {
+    kPageGeneral = 0,
+    kPageDefault = 1,
+    kPageOpenWith = 2,
+    kPageMcp = 3,
+    kPageWiki = 4,
+    kPageCache = 5,
+    kPageKeys = 6,
+    kPageAbout = 7,
+    kPageCount = 8,
+};
+}  // namespace
+
 // ================================================================= 窗口
 
 SettingsWindow::SettingsWindow(QWidget* parent) : QDialog(parent) {
@@ -579,10 +623,11 @@ SettingsWindow::SettingsWindow(QWidget* parent) : QDialog(parent) {
     setMinimumSize(dim::size_settings_window_w, dim::size_settings_window_h - 36);
     resize(dim::size_settings_window_w, dim::size_settings_window_h - 36);
     if (Config::Get().windowSize.isValid()) resize(Config::Get().windowSize);
-    page_ = qBound(0, Config::Get().lastPage, 5);
-    // 验收钩子：V233_SETTINGS_PAGE=0..5 直接落在指定分区（截图走查用）
+    page_ = qBound(0, Config::Get().lastPage, int(kPageCount) - 1);
+    // 验收钩子：V233_SETTINGS_PAGE=0..7 直接落在指定分区（截图走查用）
     if (qEnvironmentVariableIsSet("V233_SETTINGS_PAGE")) {
-        page_ = qBound(0, qEnvironmentVariableIntValue("V233_SETTINGS_PAGE"), 5);
+        page_ = qBound(0, qEnvironmentVariableIntValue("V233_SETTINGS_PAGE"),
+                       int(kPageCount) - 1);
     }
 
     root_ = new QVBoxLayout(this);
@@ -590,11 +635,17 @@ SettingsWindow::SettingsWindow(QWidget* parent) : QDialog(parent) {
     root_->setSpacing(0);
     rebuild();
 
+    mcpTimer_ = new QTimer(this);
+    connect(mcpTimer_, &QTimer::timeout, this, [this] {
+        if (page_ == kPageMcp) refreshMcpState();
+    });
+    mcpTimer_->start(1000);
+
 }
 
 void SettingsWindow::setShortcuts(const QVector<ShortcutGroup>& groups) {
     shortcuts_ = groups;
-    if (page_ == 4) setPage(4);
+    if (page_ == kPageKeys) setPage(kPageKeys);
 }
 
 void SettingsWindow::setHooks(std::function<void()> themeChanged,
@@ -607,9 +658,23 @@ void SettingsWindow::present() {
     refreshDefaultState();
     refreshThumbState();
     refreshCacheUsage();
+    refreshMcpState();
     show();
     raise();
     activateWindow();
+}
+
+void SettingsWindow::reloadFromSettings() {
+    // 外部（MCP）改了 settings.ini：重新读盘并应用主题/语言，再重建当前页
+    Config::Get().Load();
+    i18n::Set(Config::Get().lang);
+    ui::SetMode(Config::Get().theme);
+    if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
+        ui::Apply(*app);
+    }
+    rebuild();
+    if (onTheme_) onTheme_();
+    if (onLanguage_) onLanguage_();
 }
 
 void SettingsWindow::refreshTheme() {
@@ -635,6 +700,7 @@ void SettingsWindow::showEvent(QShowEvent* e) {
     // 从系统「默认应用」页切回来时（窗口重新激活）复查状态
     refreshDefaultState();
     refreshThumbState();
+    refreshMcpState();
 }
 
 void SettingsWindow::closeEvent(QCloseEvent* e) {
@@ -666,6 +732,13 @@ void SettingsWindow::rebuild() {
     thumbStatus_ = nullptr;
     cacheUsage_[0] = cacheUsage_[1] = cacheUsage_[2] = nullptr;
     wikiState_ = nullptr;
+    mcpStatus_ = nullptr;
+    mcpDetail_ = nullptr;
+    mcpCall_ = nullptr;
+    mcpVersion_ = nullptr;
+    mcpHistory_ = nullptr;
+    mcpPath_ = nullptr;
+    mcpUndoBtn_ = nullptr;
 
     auto* host = new QWidget(this);
     host->setObjectName(QStringLiteral("SettingsRoot"));
@@ -722,6 +795,7 @@ QWidget* SettingsWindow::buildNav() {
     // 顺序见 docs/07 §4.8 / docs/08 §1.3：通用 / 默认程序 / 打开方式 / 百科 / 缓存 / 快捷键 / 关于
     static constexpr struct { const char* label; const char* icon; } kNav[] = {
         {"W-2", "sliders-horizontal"}, {"W-4", "app-window"}, {"OW-0", "folder-open"},
+        {"MCP-0", "plug"},
         {"W-11", "book-open"}, {"W-3", "database"}, {"W-5", "keyboard"}, {"W-6", "info"},
     };
     for (int i = 0; i < int(std::size(kNav)); ++i) {
@@ -741,22 +815,6 @@ QWidget* SettingsWindow::buildNav() {
     lay->addWidget(ver);
     return nav;
 }
-
-// 分区索引：所有 switch 必须用这些常量，不要再写魔法数字——
-// 2026-12-13 加「打开方式」时 buildFooter 的 case 3 没跟着改，
-// 结果缓存页的「恢复本页默认」不生效、百科页点它反而重置了缓存上限。
-namespace {
-enum PageIndex {
-    kPageGeneral = 0,
-    kPageDefault = 1,
-    kPageOpenWith = 2,
-    kPageWiki = 3,
-    kPageCache = 4,
-    kPageKeys = 5,
-    kPageAbout = 6,
-    kPageCount = 7,
-};
-}  // namespace
 
 QWidget* SettingsWindow::buildFooter() {
     footer_ = new Panel(ui::Current().bg_raised, this);
@@ -780,6 +838,10 @@ QWidget* SettingsWindow::buildFooter() {
                 break;
             case kPageCache:
                 c.cacheCapMb = 512;
+                break;
+            case kPageMcp:
+                mcpctl::SetEnabled(true);
+                mcpctl::SetAllowWrite(true);
                 break;
             default:
                 break;
@@ -824,12 +886,20 @@ void SettingsWindow::setPage(int index) {
     thumbStatus_ = nullptr;
     cacheUsage_[0] = cacheUsage_[1] = cacheUsage_[2] = nullptr;
     wikiState_ = nullptr;
+    mcpStatus_ = nullptr;
+    mcpDetail_ = nullptr;
+    mcpCall_ = nullptr;
+    mcpVersion_ = nullptr;
+    mcpHistory_ = nullptr;
+    mcpPath_ = nullptr;
+    mcpUndoBtn_ = nullptr;
 
     QWidget* page = nullptr;
     switch (page_) {
         case kPageGeneral: page = buildPageGeneral(); break;
         case kPageDefault: page = buildPageDefault(); break;
         case kPageOpenWith: page = buildPageOpenWith(); break;
+        case kPageMcp: page = buildPageMcp(); break;
         case kPageWiki: page = buildPageWiki(); break;
         case kPageCache: page = buildPageCache(); break;
         case kPageKeys: page = buildPageKeys(); break;
@@ -1264,10 +1334,32 @@ QWidget* SettingsWindow::buildPageOpenWith() {    auto* page = new QWidget(this)
 
         auto* change = MakeButton(row, T("OW-change"));
         change->setMinimumWidth(80);
-        connect(change, &QPushButton::clicked, this, [this, ext] {
-            const QString file = QFileDialog::getOpenFileName(
-                this, T("OW-change"), QString(),
-                QStringLiteral("*.exe"));
+        connect(change, &QPushButton::clicked, this, [this, ext, change] {
+            QString file;
+            const QVector<v233::openwith::EditorCandidate> cands =
+                v233::openwith::CandidatesDetailed(ext);
+            if (cands.size() >= 2) {
+                QMenu menu(this);
+                for (const auto& c : cands) {
+                    QAction* a = menu.addAction(c.displayName);
+                    a->setToolTip(c.exePath);
+                    a->setData(c.exePath);
+                }
+                menu.addSeparator();
+                QAction* browse = menu.addAction(T("OW-change"));
+                QAction* picked =
+                    menu.exec(change->mapToGlobal(change->rect().bottomLeft()));
+                if (!picked) return;
+                if (picked == browse) {
+                    file = QFileDialog::getOpenFileName(this, T("OW-change"), QString(),
+                                                        QStringLiteral("*.exe"));
+                } else {
+                    file = picked->data().toString();
+                }
+            } else {
+                file = QFileDialog::getOpenFileName(this, T("OW-change"), QString(),
+                                                    QStringLiteral("*.exe"));
+            }
             if (file.isEmpty()) return;
             v233::openwith::SetUserOverride(ext, file);
             setPage(page_);  // 重建当前页
@@ -1292,6 +1384,239 @@ QWidget* SettingsWindow::buildPageOpenWith() {    auto* page = new QWidget(this)
     lay->addWidget(redetect);
 
     return page;
+}
+
+QWidget* SettingsWindow::buildPageMcp() {
+    auto* page = new QWidget(this);
+    auto* lay = new QVBoxLayout(page);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(dim::space_lg);
+    lay->addWidget(MakeHeader(page, T("MCP-0"), T("MCP-0s")));
+
+    // ---- 连接状态
+    QFrame* stCard = MakeCard(page, T("MCP-st-title"));
+    mcpStatus_ = new QLabel(stCard);
+    mcpStatus_->setFont(UiFont(dim::font_size_body_lg, QFont::DemiBold));
+    mcpStatus_->setWordWrap(true);
+    CardLayout(stCard)->addWidget(mcpStatus_);
+    mcpDetail_ = MakeNote(stCard, QString(), "RowDesc");
+    mcpCall_ = MakeNote(stCard, QString(), "RowDesc");
+    mcpVersion_ = MakeNote(stCard, QString(), "Footnote");
+    CardLayout(stCard)->addWidget(mcpDetail_);
+    CardLayout(stCard)->addWidget(mcpCall_);
+    CardLayout(stCard)->addWidget(mcpVersion_);
+    {
+        auto* row = new QHBoxLayout();
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(dim::space_sm);
+        auto* refresh = MakeButton(stCard, T("MCP-refresh"));
+        connect(refresh, &QPushButton::clicked, this, [this] { refreshMcpState(); });
+        row->addWidget(refresh);
+        row->addStretch(1);
+        CardLayout(stCard)->addLayout(row);
+    }
+    lay->addWidget(stCard);
+
+    // ---- 接入客户端
+    QFrame* access = MakeCard(page, T("MCP-access-title"));
+    CardLayout(access)->addWidget(MakeNote(access, T("MCP-access-steps"), "RowDesc"));
+
+    auto configText = [] {
+        QJsonObject server;
+        server.insert(QStringLiteral("command"),
+                      QDir::toNativeSeparators(mcpctl::McpExePath()));
+        QJsonObject servers;
+        servers.insert(QStringLiteral("233view"), server);
+        QJsonObject root;
+        root.insert(QStringLiteral("mcpServers"), servers);
+        return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    };
+    auto copyConfig = [this, configText] {
+        QGuiApplication::clipboard()->setText(configText());
+        showToast(T("MCP-copied"), true);
+    };
+    auto* grid = new QGridLayout();
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setHorizontalSpacing(dim::space_sm);
+    grid->setVerticalSpacing(dim::space_sm);
+    auto* copyClaude = MakeButton(access, T("MCP-copy-claude"));
+    connect(copyClaude, &QPushButton::clicked, this, copyConfig);
+    auto* copyCursor = MakeButton(access, T("MCP-copy-cursor"));
+    connect(copyCursor, &QPushButton::clicked, this, copyConfig);
+    auto* copyGeneric = MakeButton(access, T("MCP-copy-generic"));
+    connect(copyGeneric, &QPushButton::clicked, this, copyConfig);
+    auto* copyPrompt = MakeButton(access, T("MCP-copy-prompt"));
+    connect(copyPrompt, &QPushButton::clicked, this, [this] {
+        QGuiApplication::clipboard()->setText(T("MCP-prompt"));
+        showToast(T("MCP-prompt-copied"), true);
+    });
+    grid->addWidget(copyClaude, 0, 0);
+    grid->addWidget(copyCursor, 0, 1);
+    grid->addWidget(copyGeneric, 1, 0);
+    grid->addWidget(copyPrompt, 1, 1);
+    grid->setColumnStretch(0, 1);
+    grid->setColumnStretch(1, 1);
+    CardLayout(access)->addLayout(grid);
+    {
+        auto* pathRow = new QWidget(access);
+        auto* pl = new QHBoxLayout(pathRow);
+        pl->setContentsMargins(0, 0, 0, 0);
+        pl->setSpacing(dim::space_sm);
+        auto* pathTitle = new QLabel(T("MCP-path"), pathRow);
+        pathTitle->setObjectName(QStringLiteral("RowDesc"));
+        pathTitle->setFont(UiFont(dim::font_size_caption));
+        mcpPath_ = new QLabel(QDir::toNativeSeparators(mcpctl::McpExePath()), pathRow);
+        mcpPath_->setObjectName(QStringLiteral("TableMono"));
+        mcpPath_->setFont(UiFont(dim::font_size_caption));
+        mcpPath_->setWordWrap(true);
+        mcpPath_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        pl->addWidget(pathTitle);
+        pl->addWidget(mcpPath_, 1);
+        CardLayout(access)->addWidget(pathRow);
+    }
+    lay->addWidget(access);
+
+    // ---- 能力说明
+    QFrame* toolsCard = MakeCard(page, T("MCP-tools-title"));
+    CardLayout(toolsCard)->addWidget(MakeNote(toolsCard, T("MCP-tools-body"), "RowDesc"));
+    lay->addWidget(toolsCard);
+
+    // ---- 权限开关
+    QFrame* perm = MakeCard(page, T("MCP-switches-title"));
+    auto* cbEnabled = new QCheckBox(perm);
+    cbEnabled->setChecked(mcpctl::Enabled());
+    cbEnabled->setFont(UiFont(dim::font_size_body));
+    cbEnabled->setAccessibleName(T("MCP-enabled"));
+    connect(cbEnabled, &QCheckBox::toggled, this, [this](bool on) {
+        mcpctl::SetEnabled(on);
+        showToast(T("MCP-saved"), true);
+        refreshMcpState();
+    });
+    CardLayout(perm)->addWidget(
+        MakeRow(perm, T("MCP-enabled"), T("MCP-enabled-desc"), cbEnabled));
+
+    auto* cbWrite = new QCheckBox(perm);
+    cbWrite->setChecked(mcpctl::AllowWrite());
+    cbWrite->setFont(UiFont(dim::font_size_body));
+    cbWrite->setAccessibleName(T("MCP-write"));
+    connect(cbWrite, &QCheckBox::toggled, this, [this](bool on) {
+        mcpctl::SetAllowWrite(on);
+        showToast(T("MCP-saved"), true);
+        refreshMcpState();
+    });
+    CardLayout(perm)->addWidget(
+        MakeRow(perm, T("MCP-write"), T("MCP-write-desc"), cbWrite));
+    lay->addWidget(perm);
+
+    // ---- 最近改动
+    QFrame* recent = MakeCard(page, T("MCP-recent-title"));
+    mcpHistory_ = new QLabel(recent);
+    mcpHistory_->setObjectName(QStringLiteral("RowDesc"));
+    mcpHistory_->setFont(UiFont(dim::font_size_caption));
+    mcpHistory_->setWordWrap(true);
+    mcpHistory_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    CardLayout(recent)->addWidget(mcpHistory_);
+    {
+        auto* row = new QHBoxLayout();
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(dim::space_sm);
+        mcpUndoBtn_ = MakeButton(recent, T("MCP-undo"));
+        connect(mcpUndoBtn_, &QPushButton::clicked, this, [this] {
+            QString summary;
+            QString err;
+            if (mcpctl::UndoLast(&summary, &err)) {
+                reloadFromSettings();
+                showToast(T("MCP-undo-done"), true);
+            } else {
+                showToast(FillBracket(T("MCP-undo-fail"), err), false);
+            }
+        });
+        row->addWidget(mcpUndoBtn_);
+        row->addStretch(1);
+        CardLayout(recent)->addLayout(row);
+    }
+    lay->addWidget(recent);
+
+    // ---- 常见问题
+    QFrame* faq = MakeCard(page, T("MCP-faq-title"));
+    CardLayout(faq)->addWidget(MakeNote(faq, T("MCP-faq-body"), "RowDesc"));
+    lay->addWidget(faq);
+
+    refreshMcpState();
+    return page;
+}
+
+void SettingsWindow::refreshMcpState() {
+    if (!mcpStatus_) return;
+    const ui::Theme& th = ui::Current();
+    const agentpipe::Status st = agentpipe::GetStatus();
+
+    QString statusText;
+    QString detailText;
+    QColor color = ui::C(th.text_secondary);
+    QString callText;
+
+    if (!mcpctl::Enabled()) {
+        statusText = T("MCP-st-disabled");
+        detailText = T("MCP-st-disabled-detail");
+        color = ui::C(th.text_tertiary);
+    } else if (st.active > 0) {
+        const QString client = st.client.isEmpty() ? QStringLiteral("AI 客户端") : st.client;
+        statusText = FillBracket(T("MCP-st-connected"), client);
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const QString since = FormatSpan(now - st.connectedAtMs);
+        const QString lastAgo = st.lastCallMs > 0
+                                    ? FormatSpan(now - st.lastCallMs)
+                                    : QStringLiteral("\u2014");
+        detailText = FillBrackets(T("MCP-st-connected-detail"), {since, lastAgo});
+        if (st.lastCallMs > 0) {
+            callText = FillBrackets(T("MCP-st-lastcall"),
+                                    {st.lastTool, FormatSpan(now - st.lastCallMs)});
+        } else {
+            callText = T("MCP-st-nocall");
+        }
+        color = ui::C(th.state_ok);
+    } else {
+        const QStringList clients = mcpctl::ConfiguredClients();
+        if (!clients.isEmpty()) {
+            statusText = T("MCP-st-configured");
+            detailText = FillBracket(T("MCP-st-configured-detail"),
+                                     clients.join(QStringLiteral(" / ")));
+        } else {
+            statusText = T("MCP-st-none");
+            detailText = T("MCP-st-none-detail");
+        }
+        color = ui::C(th.text_tertiary);
+    }
+
+    mcpStatus_->setText(statusText);
+    mcpStatus_->setStyleSheet(QStringLiteral("color:%1;font-size:%2px;font-weight:600;")
+                                  .arg(color.name())
+                                  .arg(dim::font_size_body_lg));
+    if (mcpDetail_) mcpDetail_->setText(detailText);
+    if (mcpCall_) mcpCall_->setText(callText);
+    if (mcpVersion_) {
+        const QString mcpVer = st.version.isEmpty() ? QStringLiteral("\u2014") : st.version;
+        const QString toolCount =
+            st.active > 0 ? QString::number(st.tools) : QStringLiteral("\u2014");
+        mcpVersion_->setText(FillBrackets(
+            T("MCP-st-version"),
+            {QString::fromLatin1(V233_VERSION_STRING), mcpVer, toolCount}));
+    }
+    if (mcpHistory_ && mcpUndoBtn_) {
+        const QVector<mcpctl::HistoryEntry> hist = mcpctl::History();
+        if (hist.isEmpty()) {
+            mcpHistory_->setText(T("MCP-recent-none"));
+            mcpUndoBtn_->setEnabled(false);
+        } else {
+            const mcpctl::HistoryEntry& e = hist.last();
+            const QString when =
+                QDateTime::fromString(e.time, Qt::ISODate).toLocalTime().toString(
+                    QStringLiteral("yyyy-MM-dd HH:mm"));
+            mcpHistory_->setText(QStringLiteral("%1  %2").arg(when, e.summary));
+            mcpUndoBtn_->setEnabled(true);
+        }
+    }
 }
 
 QWidget* SettingsWindow::buildPageWiki() {
