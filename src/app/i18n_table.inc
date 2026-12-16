@@ -27,6 +27,7 @@ static const Row kRows[] = {
     {"AP-1o1", "跟随系统", "跟隨系統", "システム設定に従う", "Follow system", "Segui il sistema"},
     {"AP-1o2", "深色", "深色", "ダーク", "Dark", "Scuro"},
     {"AP-1o3", "浅色", "淺色", "ライト", "Light", "Chiaro"},
+    {"AP-1o4", "粉色", "粉紅色", "ピンク", "Pink", "Rosa"},
     {"AP-2", "界面缩放", "介面縮放", "画面の拡大率", "Interface scale", "Scala dell'interfaccia"},
     {"AP-2d", "放大后按钮和文字更大。当前 [125%] · 重启后生效", "放大後按鈕和文字會更大。目前 [125%] · 重新啟動後生效", "大きくするとボタンと文字が大きくなります。現在 [125%] · 再起動後に反映", "Makes buttons and text larger. Currently [125%] · applies after restart", "Ingrandisce pulsanti e testo. Attuale [125%] · richiede il riavvio"},
     {"AP-2r", "重启后生效", "重新啟動後生效", "再起動後に反映", "applies after restart", "richiede il riavvio"},
@@ -236,4 +237,4 @@ static const Row kRows[] = {
     {"MCP-saved", "已保存", "已儲存", "保存しました", "Saved", "Salvato"},
     {"MCP-prompt", "请先调用 v233_doctor 确认 233View 已接通。看图用 v233_info / v233_render。要改 233View 的设置时，先用 v233_list_editors 列出候选并让我确认，再用 v233_set_open_with（confirm=true）；不要自己猜程序路径。", "請先呼叫 v233_doctor 確認 233View 已接通。看圖用 v233_info / v233_render。要改 233View 的設定時，先用 v233_list_editors 列出候選並讓我確認，再用 v233_set_open_with（confirm=true）；不要自己猜程式路徑。", "まず v233_doctor を呼び出して 233View が接続済みか確認してください。画像は v233_info / v233_render で見ます。233View の設定を変更するときは、先に v233_list_editors で候補を一覧し私に確認を求めてから v233_set_open_with（confirm=true）を呼んでください。パスを推測してはいけません。", "First call v233_doctor to confirm 233View is connected. Use v233_info / v233_render to view images. To change 233View settings, first list candidates with v233_list_editors and ask me to confirm, then call v233_set_open_with (confirm=true); never guess program paths.", "Chiama prima v233_doctor per confermare che 233View è connesso. Usa v233_info / v233_render per vedere le immagini. Per modificare le impostazioni, elenca prima i candidati con v233_list_editors e chiedimi conferma, poi chiama v233_set_open_with (confirm=true); non indovinare i percorsi."},
 };
-static const int kRowCount = 233;
+static const int kRowCount = 234;

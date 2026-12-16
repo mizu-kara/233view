@@ -1982,8 +1982,8 @@ private:
             settingsAct_->setText(T("KS-a12"));
             settingsAct_->setToolTip(QStringLiteral("%1 (Ctrl+,)").arg(T("KS-a12")));
         }
-        if (emptyTitle_) emptyTitle_->setText(T("EmptyTitle"));
-        if (emptySub_) emptySub_->setText(T("EmptySub"));
+        if (emptyTitle_) emptyTitle_->setText(T("E-1"));
+        if (emptySub_) emptySub_->setText(T("E-2"));
     }
 
     CanvasWidget* canvas_ = nullptr;
