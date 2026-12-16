@@ -36,6 +36,10 @@ struct EditorCandidate {
 // 该扩展名（含点，如 ".psd"）的首选编辑器；找不到时 exePath 为空
 Editor Find(const QString& ext);
 
+// 不扫描磁盘的快速版本：用户覆盖 / 上次设置页扫描留下的缓存 / App Paths 注册表。
+// 打开图片的路径只能用它——绝不能在需要看图的同步流程里遍历安装目录。
+Editor FindFast(const QString& ext);
+
 // 该格式的所有候选（用于设置页列表 / 多编辑器切换）
 QStringList Candidates(const QString& ext);
 

@@ -2,6 +2,25 @@
 
 格式参考 Keep a Changelog；版本号遵循 05-版本规划 §0。
 
+## 2.1.1（2026-12-16）
+
+### 修复
+
+- **打开图片变慢（2.1.0 回归）**：`updateOpenWithAction()` 每张图加载后调用
+  `openwith::Find()`，而 2.1.0 的 `KnownLocations()` 会递归遍历整个
+  `Program Files\Adobe\Adobe Photoshop 202x`（本机 2026/2027 共 1.7 万个文件），
+  导致每张图解码完成后被同步扫描卡 1.6–3.5 秒。
+  - 新增 `openwith::FindFast()`：只读用户覆盖 `open/<ext>`、
+    上次设置页扫描留下的 `editors.json` 缓存、App Paths 注册表；
+    打开图片路径改用它，**不再扫盘**。
+  - 设置页（或 MCP `v233_list_editors`）扫描得到的候选会写入
+    `%LOCALAPPDATA%\233View\editors.json`，供之后打开图片直接使用。
+  - `KnownLocations()` 不再递归：改为检查 Adobe 各年份目录下的已知相对路径
+    （Photoshop / Illustrator / Acrobat），扫描从秒级降到毫秒级。
+  - `v233_get_settings` 改用无扫描查询（18.3 秒 → ~0.05 秒）；
+    `v233_list_editors` 从 ~3.5 秒 → ~0.06 秒。
+  - 实测：新缓存下 800×600 PNG 从加载开始到完成 19ms；无缓存时走 App Paths 同样不扫盘。
+
 ## 2.1.0（2026-12-16）
 
 ### 新增

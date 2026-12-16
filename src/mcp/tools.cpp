@@ -73,7 +73,7 @@ QString PathKey(const QString& p) {
 }
 
 QJsonObject CurrentEditorJson(const QString& ext) {
-    const openwith::Editor ed = openwith::Find(ext);
+    const openwith::Editor ed = openwith::FindFast(ext);
     const QString override = openwith::UserOverride(ext);
     return QJsonObject{
         {QStringLiteral("ext"), ext},

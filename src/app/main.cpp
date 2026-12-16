@@ -667,7 +667,8 @@ public:
             return;
         }
         const QString ext = QLatin1Char('.') + QFileInfo(current_).suffix().toLower();
-        const auto ed = v233::openwith::Find(ext);
+        // 打开图片的同步路径绝不能扫盘：只读用户覆盖 / 设置页扫描留下的缓存 / App Paths
+        const auto ed = v233::openwith::FindFast(ext);
         const bool has = !ed.exePath.isEmpty();
         if (openWithAct_) {
             openWithAct_->setEnabled(has);

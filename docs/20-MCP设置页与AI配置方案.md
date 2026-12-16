@@ -415,3 +415,15 @@ v233_set_open_with {... 同上 ..., "confirm":true}
 - 命名管道握手、心跳、工具调用状态、断开状态已在设置页验证；
   通过 MCP 改语言后 GUI 实时切换，撤销后恢复。
 - GUI 保存设置不影响 AI 写入的 `open/psd`（保留未知键）。
+
+### 13.1 2.1.1 补丁：打开图片不再扫描
+
+2.1.0 把 KnownLocations 改成了递归遍历 Adobe 安装目录，而 main 窗口在每次加载图片后
+会调 `openwith::Find()` 更新「用…打开」按钮，导致打开图片被卡 1.6–3.5 秒。
+2.1.1 修复：
+
+- `openwith::FindFast()`：只读用户覆盖、设置页扫描留下的 `editors.json` 缓存与
+  App Paths；`updateOpenWithAction()` 只用它。
+- 设置页 / MCP `v233_list_editors` 扫描时把候选写入
+  `<配置目录>/editors.json`；用户在设置里扫描一次后，打开图片直接使用。
+- `KnownLocations` 改为按已知相对路径检查，不再递归整棵安装目录。

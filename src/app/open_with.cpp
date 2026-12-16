@@ -2,8 +2,11 @@
 #include "open_with.h"
 
 #include <QDir>
-#include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
@@ -70,7 +73,8 @@ QStringList KnownLocations(const QString& exeName) {
         if (QFileInfo::exists(direct)) hits << direct;
 
         // 新版 Adobe 布局：Program Files\Adobe\Adobe Photoshop 2027\Photoshop.exe
-        // （2026 与 2027 共存时两个都要扫到，才能给用户/AI 选版本）
+        // 只检查已知相对路径，绝不递归遍历整个安装目录
+        // （Photoshop 单个目录有 8k+ 文件，递归会让每次探测卡几秒）。
         QDir adobe(root + QStringLiteral("/Adobe"));
         if (adobe.exists()) {
             const QString base = QFileInfo(exeName).completeBaseName();
@@ -78,11 +82,24 @@ QStringList KnownLocations(const QString& exeName) {
                  adobe.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
                 if (!sub.contains(base, Qt::CaseInsensitive)) continue;
                 const QString dir = adobe.absoluteFilePath(sub);
-                QDirIterator it(dir, QStringList{exeName}, QDir::Files,
-                                QDirIterator::Subdirectories);
-                while (it.hasNext()) {
-                    it.next();
-                    hits << it.filePath();
+                const QStringList rels = {
+                    exeName,
+                    QStringLiteral("/Support Files/Contents/Windows/") + exeName,
+                    QStringLiteral("/Contents/Windows/") + exeName,
+                    QStringLiteral("/Support Files/") + exeName,
+                    QStringLiteral("/Acrobat/") + exeName,
+                };
+                for (const QString& rel : rels) {
+                    const QString p = dir + QLatin1Char('/') + rel;
+                    if (QFileInfo::exists(p)) hits << p;
+                }
+                // 最多再看一层子目录（例如 Acrobat DC\Acrobat\Acrobat.exe）
+                QDir d(dir);
+                for (const QString& sub2 :
+                     d.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                    const QString p = dir + QLatin1Char('/') + sub2 +
+                                      QLatin1Char('/') + exeName;
+                    if (QFileInfo::exists(p)) hits << p;
                 }
             }
         }
@@ -172,6 +189,77 @@ QString OverrideKey(const QString& ext) {
     return QStringLiteral("open/") + e.toLower();
 }
 
+// 设置页（或 MCP list_editors）扫描后留下的候选，放在配置目录的 editors.json。
+// 打开图片的路径只读这份缓存，不做任何目录扫描。
+QString EditorCachePath() {
+    return QFileInfo(cfg::Config::IniPath()).absolutePath() +
+           QStringLiteral("/editors.json");
+}
+
+QJsonObject g_editorCache;
+bool g_cacheLoaded = false;
+
+void EnsureEditorCacheLoaded() {
+    if (g_cacheLoaded) return;
+    g_cacheLoaded = true;
+    QFile f(EditorCachePath());
+    if (!f.open(QIODevice::ReadOnly)) return;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    if (!doc.isObject()) return;
+    const QJsonObject root = doc.object();
+    if (root.value(QStringLiteral("version")).toInt() == 1 &&
+        root.value(QStringLiteral("exts")).isObject()) {
+        g_editorCache = root.value(QStringLiteral("exts")).toObject();
+    }
+}
+
+void SaveEditorCacheFile() {
+    const QString path = EditorCachePath();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), 1);
+    root.insert(QStringLiteral("exts"), g_editorCache);
+    QFile f(path + QStringLiteral(".tmp"));
+    if (!f.open(QIODevice::WriteOnly)) return;
+    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    f.close();
+    QFile::remove(path);
+    QFile::rename(path + QStringLiteral(".tmp"), path);
+}
+
+void StoreEditorCache(const QString& ext, const QVector<EditorCandidate>& cands) {
+    EnsureEditorCacheLoaded();
+    QJsonArray arr;
+    for (const EditorCandidate& c : cands) {
+        if (c.source == QStringLiteral("override") || !c.exists) continue;
+        arr.append(QJsonObject{{QStringLiteral("exe_path"), c.exePath},
+                               {QStringLiteral("display_name"), c.displayName},
+                               {QStringLiteral("version"), c.version},
+                               {QStringLiteral("source"), c.source}});
+    }
+    g_editorCache.insert(ext, arr);
+    SaveEditorCacheFile();
+}
+
+QVector<EditorCandidate> CachedCandidates(const QString& ext) {
+    EnsureEditorCacheLoaded();
+    QVector<EditorCandidate> out;
+    const QJsonArray arr = g_editorCache.value(ext).toArray();
+    for (const QJsonValue& v : arr) {
+        const QJsonObject o = v.toObject();
+        EditorCandidate c;
+        c.exePath = o.value(QStringLiteral("exe_path")).toString();
+        if (c.exePath.isEmpty() || !QFileInfo::exists(c.exePath)) continue;
+        c.displayName = o.value(QStringLiteral("display_name")).toString();
+        c.version = o.value(QStringLiteral("version")).toString();
+        c.source = o.value(QStringLiteral("source")).toString();
+        c.exists = true;
+        out.push_back(c);
+    }
+    if (!out.isEmpty()) out.first().recommended = true;
+    return out;
+}
+
 }  // namespace
 
 QStringList SupportedExtensions() {
@@ -254,6 +342,7 @@ QVector<EditorCandidate> CandidatesDetailed(const QString& ext) {
                          return SourceRank(a.source) < SourceRank(b.source);
                      });
     if (!out.isEmpty()) out.first().recommended = true;
+    StoreEditorCache(ext, out);
     return out;
 }
 
@@ -270,6 +359,41 @@ Editor Find(const QString& ext) {
     return e;
 }
 
+Editor FindFast(const QString& ext) {
+    Editor e;
+    const FormatRule* rule = RuleFor(ext);
+    if (!rule) return e;
+
+    // 1) 用户在设置里手动指定的程序
+    const QString user = UserOverride(ext);
+    if (!user.isEmpty() && QFileInfo::exists(user)) {
+        e.exePath = QDir::toNativeSeparators(user);
+        e.displayName = DisplayNameFor(user) + QStringLiteral(" · 手动指定");
+        e.fromUser = true;
+        return e;
+    }
+
+    // 2) 设置页 / MCP 上次扫描后留下的候选（不扫盘）
+    const QVector<EditorCandidate> cached = CachedCandidates(ext);
+    if (!cached.isEmpty()) {
+        const EditorCandidate& c = cached.first();
+        e.exePath = c.exePath;
+        e.displayName = c.displayName;
+        return e;
+    }
+
+    // 3) 兜底只看 App Paths 注册表，同样不扫盘
+    QString hit = FromAppPaths(QString::fromLatin1(rule->primary));
+    if (hit.isEmpty() && rule->secondary[0]) {
+        hit = FromAppPaths(QString::fromLatin1(rule->secondary));
+    }
+    if (!hit.isEmpty()) {
+        e.exePath = hit;
+        e.displayName = DisplayNameFor(hit);
+    }
+    return e;
+}
+
 QStringList Candidates(const QString& ext) {
     QStringList out;
     for (const EditorCandidate& c : CandidatesDetailed(ext)) out << c.exePath;
@@ -281,7 +405,8 @@ bool Launch(const QString& ext, const QString& filePath, QString* err) {
         if (err) *err = QStringLiteral("文件不存在");
         return false;
     }
-    const Editor e = Find(ext);
+    Editor e = FindFast(ext);
+    if (e.exePath.isEmpty()) e = Find(ext);  // 用户点「用编辑器打开」时允许扫一次
     if (e.exePath.isEmpty()) {
         if (err) {
             *err = QStringLiteral("本机没有能打开 %1 的编辑器").arg(ext);
