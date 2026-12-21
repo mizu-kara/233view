@@ -196,6 +196,7 @@ bool HasNativeBitmapSignature(const uint8_t* d, size_t n) {
     if (eq(0, "\xFF\xD8\xFF", 3)) return true;
     if (eq(0, "GIF87a", 6) || eq(0, "GIF89a", 6)) return true;
     if (n >= 2 && d[0] == 'B' && d[1] == 'M') return true;
+    if (n >= 4 && d[0] == 0 && d[1] == 0 && (d[2] == 1 || d[2] == 2) && d[3] == 0) return true;
     if (eq(0, "II*\x00", 4) || eq(0, "MM\x00*", 4) ||
         eq(0, "II\xBC\x01", 4) || eq(0, "MM\x00\xBC", 4) || eq(0, "DDS ", 4)) return true;
     if (n >= 12 && eq(0, "RIFF", 4) && eq(8, "WEBP", 4)) return true;
@@ -235,31 +236,24 @@ const v233_decoder_v1* PickFor(const uint8_t* head, size_t n) {
     return best;
 }
 
-// 有路径时同时参考文件头探测与扩展名声明；内容识别与扩展名冲突时
-// 只允许已声明支持 SVG 的解码器覆盖错误后缀。
-// 为什么需要这个：PickFor 只拿得到文件头，而 OBJ 是纯文本、二进制 STL 的
-// 80 字节头是导出器名字——两者都没法靠嗅探可靠识别。宿主在
-// IInitializeWithFile 路径下是有文件名的，按扩展名匹配才是正解。
-// 内容探测优先于路径后缀，避免 SVG 内容被误命名为 .png 时派给 WIC。
+// Decoder selection for opening is content-first so a file never becomes
+// unopenable just because its badge label is tied to the suffix. Native bitmap
+// magic bypasses plugin probes; otherwise strong content probes may correct a
+// misleading suffix. Extension is only the fallback for weak-probe formats
+// such as OBJ/STL. The thumbnail badge is chosen separately by the filename.
 const v233_decoder_v1* PickForPath(const wchar_t* path, const uint8_t* head, size_t n) {
+    const v233_decoder_v1* contentDecoder = PickFor(head, n);
+    if (contentDecoder) return contentDecoder;
     if (path && *path) {
         char ext[16] = {0};
-        if (LowerExtOf(path, ext, sizeof(ext))) {
-            // The filename suffix is authoritative whenever it is present.
-            // Common bitmaps go straight to the native WIC/Qt path; plugin
-            // formats are routed only by their declared extension. Content
-            // sniffing is reserved for names with no extension at all.
-            if (IsNativeBitmapExtension(ext)) return nullptr;
-            {
-                std::lock_guard<std::mutex> lock(g_lock);
-                for (const auto& d : g_decoders) {
-                    if (ExtensionDeclared(d.api->extensions, ext)) return d.api;
-                }
+        if (LowerExtOf(path, ext, sizeof(ext)) && !IsNativeBitmapExtension(ext)) {
+            std::lock_guard<std::mutex> lock(g_lock);
+            for (const auto& d : g_decoders) {
+                if (ExtensionDeclared(d.api->extensions, ext)) return d.api;
             }
-            return nullptr;
         }
     }
-    return PickFor(head, n);
+    return nullptr;
 }
 
 std::wstring AllExtensions() {

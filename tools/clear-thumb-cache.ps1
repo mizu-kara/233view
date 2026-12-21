@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 $cachePath = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Explorer'
 $markerPath = 'Software\233View\CacheMigration'
 $markerName = 'ThumbnailCacheMigration'
-$markerValue = 'package-icon-badge-v2'
-$localMarker = Join-Path $env:LOCALAPPDATA '233View\cache-migration-package-icon-badge-v2.done'
+$markerValue = 'package-icon-badge-v3'
+$localMarker = Join-Path $env:LOCALAPPDATA '233View\cache-migration-package-icon-badge-v3.done'
 
 $old = $null
 try { $old = (Get-ItemProperty -LiteralPath "HKCU:\$markerPath" -Name $markerName -ErrorAction Stop).$markerName }

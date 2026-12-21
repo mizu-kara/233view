@@ -218,11 +218,11 @@ begin
     Result := True;
     Exit;
   end;
-  // v2 clears both thumbcache and iconcache and restarts Explorer once. Any
-  // install from 2.1.2/2.1.3 lacks this marker, so every prior user upgrades
-  // into the full refresh path exactly once.
+  // v3 clears both thumbcache and iconcache after the badge label logic changed.
+  // Installations up to 2.1.5 lack this marker, so they upgrade into the full
+  // refresh path exactly once.
   ClearThumbCache := not FileExists(
-    ExpandConstant('{localappdata}\233View\cache-migration-package-icon-badge-v2.done'));
+    ExpandConstant('{localappdata}\233View\cache-migration-package-icon-badge-v3.done'));
   Result := True;
 end;
 

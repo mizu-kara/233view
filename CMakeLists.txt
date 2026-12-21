@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(233View VERSION 2.1.5 LANGUAGES C CXX)
+project(233View VERSION 2.1.6 LANGUAGES C CXX)
 
 include(CTest)
 

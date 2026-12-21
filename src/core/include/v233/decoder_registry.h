@@ -30,8 +30,8 @@ const std::vector<std::wstring>& Failures();
 // 按文件头选最匹配的解码器。没匹配返回 nullptr。
 const v233_decoder_v1* PickFor(const uint8_t* head, size_t n);
 
-// 有后缀时只按后缀路由（原生位图交给 WIC/Qt），无后缀才回退 head 嗅探。
-// 看图器与缩略图宿主都使用这个入口，避免元数据里的 "<svg" 改变文件格式。
+// 打开文件时内容优先：原生位图魔数直接交给 WIC/Qt，强内容探针可修正错误后缀，
+// 扩展名只作 OBJ/STL 等弱探针格式的回退。角标显示由宿主单独按后缀决定。
 const v233_decoder_v1* PickForPath(const wchar_t* path, const uint8_t* head, size_t n);
 
 // 把所有插件的扩展名汇总成 ".psd;.psb;..." 形式（供注册脚本使用）
