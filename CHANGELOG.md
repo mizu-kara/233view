@@ -2,6 +2,19 @@
 
 格式参考 Keep a Changelog；版本号遵循 05-版本规划 §0。
 
+## 2.1.4（2026-12-21）
+
+### 修复
+
+- **旧用户升级后 TXT/Notepad 图标仍残留 `PNG` 角标**：2.1.3 只清 `thumbcache_*.db`，没有处理 Explorer 的 `iconcache_*.db`，且 Inno 安装阶段没有结束持有旧 `233View.Thumb.dll` 的 `dllhost`，所以旧 DLL 或旧图标缓存会继续显示错误角标。2.1.4 保留 `.png` 等格式的防呆角标和 AppX SHA-256 豁免机制，只修复升级后的刷新链路。
+- **缓存迁移 v2**：升级到 2.1.4 时，安装器先结束加载缩略图 DLL 的 `dllhost`；安装完成后，`clear-thumb-cache.ps1` 会停止 Explorer、同时删除 `thumbcache_*.db` 与 `iconcache_*.db`、重新启动 Explorer 并触发 `ie4uinit -show`。迁移成功后写入 `package-icon-badge-v2` 标记；从 2.1.2/2.1.3 升级都会触发一次，全新安装和后续修复安装不重复重启 Explorer。
+- **便携版与脚本安装器同步**：便携版状态标记升级到 `Migration=package-icon-badge-v2`，`register-thumb.ps1 -ClearThumbnailCache` 复用同一个缓存清理脚本，避免各安装路径行为不一致。
+
+### 验证
+
+- 由 2.1.3 实机升级到 2.1.4：安装器成功结束旧缩略图宿主，迁移 v2 执行后 Explorer 进程重启，`thumbcache_*.db`/`iconcache_*.db` 被重建，版本与 ARP 更新为 2.1.4，索引刷新任务仍为 Ready。
+- 升级后真实 Shell 回归：Notepad `txtfile.targetsize-48.png` 的 96/256 档 PNG 角标主色像素均为 0，字节相同副本为 0，普通 `barbara.png` 仍保留 PNG 角标。
+
 ## 2.1.3（2026-12-21）
 
 ### 修复

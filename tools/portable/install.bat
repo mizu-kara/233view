@@ -17,7 +17,7 @@ set "PORTABLE_STATE_KEY=%PORTABLE_STATE_KEY:\=_%"
 set "PORTABLE_STATE_KEY=%PORTABLE_STATE_KEY:/=_%"
 set "PORTABLE_STATE=%LOCALAPPDATA%\233View\portable-%PORTABLE_STATE_KEY%.txt"
 set "HAS_MIGRATION_MARKER=0"
-if exist "%PORTABLE_STATE%" for /f "tokens=1,* delims==" %%a in ('findstr /b /c:"Migration=package-icon-badge-v1" "%PORTABLE_STATE%" 2^>nul') do set "HAS_MIGRATION_MARKER=1"
+if exist "%PORTABLE_STATE%" for /f "tokens=1,* delims==" %%a in ('findstr /b /c:"Migration=package-icon-badge-v2" "%PORTABLE_STATE%" 2^>nul') do set "HAS_MIGRATION_MARKER=1"
 
 rem The cache migration is tied to the stable marker, not to a build date.
 rem A missing or zero build id therefore cannot silently disable the refresh.
@@ -107,7 +107,7 @@ exit /b 0
 set "STATE_TMP=%PORTABLE_STATE%.tmp"
 >"%STATE_TMP%" echo Build=%NEW_BUILD%
 if errorlevel 1 goto saveportablestate_failed
->>"%STATE_TMP%" echo Migration=package-icon-badge-v1
+>>"%STATE_TMP%" echo Migration=package-icon-badge-v2
 if errorlevel 1 goto saveportablestate_failed
 move /y "%STATE_TMP%" "%PORTABLE_STATE%" >nul
 if errorlevel 1 goto saveportablestate_failed

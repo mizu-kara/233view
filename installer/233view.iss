@@ -178,8 +178,13 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   OldUninstallLog: string;
   OldUninstallExe: string;
+  KillCode: Integer;
 begin
   Result := '';
+  // Release Explorer's thumbnail host before replacing 233View.Thumb.dll.
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Process dllhost -ErrorAction SilentlyContinue | ForEach-Object { try { if ($_.Modules | Where-Object { $_.ModuleName -like ''*View.Thumb*'' }) { Stop-Process -Id $_.Id -Force } } catch {} }"',
+    '', SW_HIDE, ewWaitUntilTerminated, KillCode);
   // Old 2.1.2 uninstall logs contained unconditional user-data delete entries.
   // Inno normally appends to that log on upgrade, which would bypass the new
   // keep/delete prompt. Drop only the old uninstaller payload so this upgrade
@@ -196,12 +201,10 @@ function InitializeSetup(): Boolean;
 var
   PreviousVersion: string;
   PreviousUninstallString: string;
-  PreviousInstalledBuild: string;
   UninstallRecordFound: Boolean;
 begin
   // AppId is stable across releases. Inno's uninstall registration is present
   // for a previous per-user install, absent on first install and after uninstall.
-  PreviousInstalledBuild := '';
   UninstallRecordFound := RegQueryStringValue(HKCU,
     'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1B2C3D4-E5F6-4789-9ABC-DEF012345678}_is1',
     'DisplayVersion', PreviousVersion);
@@ -215,26 +218,11 @@ begin
     Result := True;
     Exit;
   end;
-  if RegQueryStringValue(HKCU, 'Software\233View\InstallData',
-       'InstalledBuild', PreviousInstalledBuild) then begin
-    // A stable marker survives later build changes and suppresses legacy-only
-    // cache migration on every subsequent upgrade. Pending states can retry.
-    if PreviousInstalledBuild = 'migrated-package-icon-badge-v1' then
-      ClearThumbCache := False
-    else if Pos('pending-', PreviousInstalledBuild) = 1 then
-      ClearThumbCache := True
-    else if PreviousInstalledBuild = '{#AppBuild}' then
-      ClearThumbCache := False
-    else
-      ClearThumbCache := True;
-  end else begin
-    // Older 2.1.2 builds did not write InstallData at all. Any prior uninstall
-    // record without the new build state must run the migration once, including
-    // a same-version repack and a repair install.
-    ClearThumbCache := True;
-  end;
-  ClearThumbCache := ClearThumbCache and not FileExists(
-    ExpandConstant('{localappdata}\233View\cache-migration-package-icon-badge-v1.done'));
+  // v2 clears both thumbcache and iconcache and restarts Explorer once. Any
+  // install from 2.1.2/2.1.3 lacks this marker, so every prior user upgrades
+  // into the full refresh path exactly once.
+  ClearThumbCache := not FileExists(
+    ExpandConstant('{localappdata}\233View\cache-migration-package-icon-badge-v2.done'));
   Result := True;
 end;
 
@@ -275,8 +263,6 @@ var
   HadOverlayValue: Boolean;
   OriginalOverlayValue: Cardinal;
   ManagedOverlay: Cardinal;
-  InstalledBuild: string;
-  HasInstalledBuild: Boolean;
 begin
   if CurStep = ssInstall then begin
     RemoveStaleOwnHandler('.ico');
@@ -297,24 +283,8 @@ begin
     end;
   end;
   if CurStep = ssPostInstall then begin
-    HasInstalledBuild := RegQueryStringValue(HKCU, 'Software\233View\InstallData',
-      'InstalledBuild', InstalledBuild);
-    if not ClearThumbCache then begin
-      if HasInstalledBuild then begin
-        if InstalledBuild = 'migrated-package-icon-badge-v1' then
-          RegWriteStringValue(HKCU, 'Software\233View\InstallData',
-                              'InstalledBuild', InstalledBuild)
-        else if Pos('pending-', InstalledBuild) <> 1 then
-          RegWriteStringValue(HKCU, 'Software\233View\InstallData',
-                              'InstalledBuild', '{#AppBuild}');
-      end else begin
-        RegWriteStringValue(HKCU, 'Software\233View\InstallData',
-                            'InstalledBuild', '{#AppBuild}');
-      end;
-    end else begin
-      RegWriteStringValue(HKCU, 'Software\233View\InstallData',
-                          'InstalledBuild', 'pending-{#AppBuild}');
-    end;
+    RegWriteStringValue(HKCU, 'Software\233View\InstallData',
+                        'InstalledBuild', '{#AppBuild}');
   end;
 end;
 

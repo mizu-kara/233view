@@ -99,3 +99,13 @@
 - `make-release.ps1` 现重新产出 `233View-<ver>-setup.exe`、`233View-<ver>-portable.zip`、`manifest.json`、`SHA256SUMS.txt`、`BUILD-INFO.txt`，并同步到 `out\`。manifest 的 `url` 为相对安装包名、`sha256/size` 与 setup 文件一致，设置页 updater 以 `/SILENT /SUPPRESSMSGBOXES /NORESTART` 启动 setup.exe。
 - 最终 Inno setup 实机验证：旧 2.1.2 覆盖升级到 2.1.3 成功；任务注册为 Ready；静默卸载清理 ARP/任务/CLSID/快捷方式并保留用户目录。期间发现旧 2.1.2 的 `unins000.dat` 会被 Inno 追加，其中旧的 `[UninstallDelete]` 用户目录项会绕过新卸载器的保留逻辑；已在 `PrepareToInstall` 删除旧卸载日志，由新 setup 重建，升级与卸载前后用三个用户目录哨兵文件复测均保留。
 - 临时 `Installer.zip` 已移到 `build\superseded-script-installer-233View-2.1.3.zip`；正式 release 目录只保留 setup.exe、portable.zip、manifest.json、SHA256SUMS.txt、BUILD-INFO.txt。
+
+### 2026-12-21：2.1.4 升级缓存补丁
+
+- 2.1.3 升级后旧用户仍复现 TXT/Notepad `PNG` 角标。原因是 2.1.3 只清 `thumbcache_*.db`，没清 Explorer 的 `iconcache_*.db`；同时 Inno 安装阶段没有结束持有旧缩略图 DLL 的 `dllhost`，旧 DLL 或图标缓存可以继续服务到重启。
+- 2.1.4 仍保留 `.png` 等格式的防呆角标和 AppX SHA-256 豁免，只修复刷新链路：
+  - `installer/233view.iss` 在 `PrepareToInstall` 结束加载 `233View.Thumb.dll` 的 `dllhost`，并在检测到旧安装且没有 v2 标记时触发一次缓存迁移 v2。
+  - `tools/clear-thumb-cache.ps1` 迁移标记升级为 `package-icon-badge-v2`；会结束 Explorer（处理 Windows 自动重启后的新进程）、删除 `thumbcache_*.db` 与 `iconcache_*.db`、重新启动 Explorer，并调用 `ie4uinit -show`。标记只在全部成功后写入。
+  - `register-thumb.ps1 -ClearThumbnailCache` 改为复用同一脚本；便携版状态 marker 改为 `Migration=package-icon-badge-v2`，旧的 2.1.3 便携用户也会触发一次刷新。
+- 实机验证：从 2.1.3 状态（移除 v2 标记）用最终 2.1.4 setup `/SILENT` 升级，日志显示 `clear-thumb-cache.ps1` exit 0；Explorer PID `62788 → 30436`，`thumbcache/iconcache` 文件全部重建；本地与 HKCU 均为 v2 marker；版本 2.1.4、ARP 2.1.4、任务 Ready。最终真实 Shell 回归：Notepad `txtfile.targetsize-48.png` 的 96/256 档角标像素为 0，普通 `barbara.png` 为 738/3251。随后再运行同版本修复安装，未出现 clear-thumb-cache 的 Run 项，Explorer PID 保持不变，v2 marker 存在。
+- 调试中发现 Explorer 被结束后 Windows 会自动拉起新进程，最初脚本因等待 “无 explorer 进程” 而失败；已改为在删除被锁缓存文件时再次结束自动拉起的 Explorer 并重试，实测一次通过。

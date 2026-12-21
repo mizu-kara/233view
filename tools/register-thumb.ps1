@@ -175,16 +175,12 @@ if ($Unregister) {
 # Cache invalidation is opt-in; a first registration must leave Explorer's
 # existing cache untouched. Inno/portable upgrade logic opts in for migrations.
 if ($ClearThumbnailCache) {
-    $cachePath = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Explorer'
-    $failedCache = @()
-    Get-ChildItem -LiteralPath $cachePath -Filter 'thumbcache_*.db' -ErrorAction SilentlyContinue |
-        ForEach-Object {
-            try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop; "cleared $($_.Name)" }
-            catch { $failedCache += $_.FullName; Write-Warning "Could not remove $($_.Name): $_" }
-        }
-    if ($failedCache.Count -gt 0) {
-        throw "Thumbnail cache migration incomplete; $($failedCache.Count) file(s) remain."
+    $clearScript = Join-Path $PSScriptRoot 'clear-thumb-cache.ps1'
+    if (-not (Test-Path -LiteralPath $clearScript -PathType Leaf)) {
+        throw "cache migration helper missing: $clearScript"
     }
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $clearScript
+    if ($LASTEXITCODE -ne 0) { throw "cache migration failed ($LASTEXITCODE)" }
 }
 
 [V233.Shell]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)  # SHCNE_ASSOCCHANGED
