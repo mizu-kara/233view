@@ -19,8 +19,10 @@ Windows 上的看图器 + 资源管理器缩略图扩展。
 
 从 [Releases](../../releases) 下载：
 
-- `233View-<版本>-setup.exe` —— 双击安装（用户级，零 UAC，带卸载）
-- `233View-<版本>-portable.zip` —— 解压即用；`install.bat` 注册资源管理器缩略图
+- `233View-<版本>-setup.exe` —— 双击安装（用户级，零 UAC，带卸载），设置页“检查更新”也使用这份安装包。
+- `233View-<版本>-portable.zip` —— 解压即用；`install.bat` 注册资源管理器缩略图与索引刷新任务，`uninstall.bat` 注销并可选清理用户数据。
+
+发布页同时提供 `manifest.json`，其中包含版本、安装包地址、SHA-256 和更新说明。
 
 > 首次运行时 Windows SmartScreen 可能提示"发布者未知"——本项目暂未做代码签名
 > （开源项目常见）。点「更多信息 → 仍要运行」即可；或右键文件 → 属性 → 勾选「解除锁定」。
@@ -34,6 +36,7 @@ Windows 上的看图器 + 资源管理器缩略图扩展。
 powershell -File tools\build.ps1           # 编译 + 组装 dist\
 powershell tools\make-portable.ps1         # 可选：打便携 zip
 powershell tools\make-installer.ps1        # 可选：打安装包（需 Inno Setup 6）
+powershell tools\make-release.ps1          # 用最新 dist 产出 setup.exe、便携 zip、manifest.json 与 SHA-256 清单
 ```
 
 ## 文档

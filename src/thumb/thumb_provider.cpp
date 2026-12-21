@@ -10,13 +10,13 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <bcrypt.h>
 #include <objidl.h>  // GDI+ 需要 IStream
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <string>
@@ -33,6 +33,7 @@ using std::min;
 
 #include "v233/decoder_registry.h"
 #include "v233/image_wic.h"
+#include "package_logo_match.h"
 #include "../app/ui/tokens.h"
 
 #include <cstdarg>
@@ -124,41 +125,45 @@ void AddRoundedRect(Gdiplus::GraphicsPath& path, Gdiplus::RectF r, float radius)
 
 }  // namespace
 
-// Shell can request package logos through the PNG thumbnail handler.
-// Use the name only as a hint, never reopen a path supplied by an IStream.
-bool IsPackagePng(std::wstring_view name) {
-    constexpr std::wstring_view root = L"\\WindowsApps\\";
-    if (name.size() < 4 || _wcsnicmp(name.data() + name.size() - 4, L".png", 4)) return false;
-    for (size_t i = 0; i + root.size() <= name.size(); ++i) {
-        if (name[i] != L'\\' || _wcsnicmp(name.data() + i, root.data(), root.size())) continue;
-        const auto end = name.find(L'\\', i + root.size());
-        if (end == name.npos) return false;
-        const auto package = name.substr(i + root.size(), end - i - root.size());
-        return std::count(package.begin(), package.end(), L'_') >= 4;
-    }
-    return false;
-}
+// Shell can request AppX icons through the PNG thumbnail handler. The request
+// role is determined separately; hashes constrain that exception to known
+// indexed assets instead of classifying arbitrary package images by location.
+// The index is refreshed after Windows app installs/updates. Keep a cached
+// snapshot, but reload it when the on-disk file changes so a long-lived
+// Explorer dllhost does not keep matching against yesterday's packages.
+std::shared_ptr<const std::string> PackageLogoIndex() {
+    static std::mutex mutex;
+    static std::shared_ptr<const std::string> cached;
+    static FILETIME cachedTime{};
+    static uint64_t cachedSize = UINT64_MAX;
 
-// Some Shell streams expose no origin. Only match exact package logo bytes.
-bool MatchesPackageLogo(std::vector<uint8_t>& data) {
-    if (data.empty() || data.size() > (1u << 20)) return false;
-    static const std::string index = [] {
-        std::vector<uint8_t> bytes;
-        if (!PeekFile(ModuleDirectory() + L"\\package-logos.sha256", 4u << 20, bytes))
-            return std::string{};
-        return std::string(bytes.begin(), bytes.end());
-    }();
-    if (index.empty()) return false;
-    UCHAR digest[32];
-    if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, data.data(),
-                   static_cast<ULONG>(data.size()), digest, sizeof digest) < 0) return false;
-    constexpr char hex[] = "0123456789ABCDEF";
-    char key[64];
-    for (size_t i = 0; i < sizeof digest; ++i) {
-        key[2*i] = hex[digest[i] >> 4];
-        key[2*i+1] = hex[digest[i] & 15];
+    const std::wstring path = ModuleDirectory() + L"\\package-logos.sha256";
+    WIN32_FILE_ATTRIBUTE_DATA attr{};
+    const bool exists =
+        GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &attr) != 0;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!exists) {
+        cached.reset();
+        cachedSize = UINT64_MAX;
+        return std::make_shared<const std::string>();
     }
-    return index.find(key, 0, sizeof key) != std::string::npos;
+    const uint64_t size =
+        (static_cast<uint64_t>(attr.nFileSizeHigh) << 32) | attr.nFileSizeLow;
+    if (cached && size == cachedSize &&
+        CompareFileTime(&cachedTime, &attr.ftLastWriteTime) == 0) {
+        return cached;
+    }
+    std::vector<uint8_t> bytes;
+    if (!PeekFile(path, 4u << 20, bytes)) {
+        // A transient read failure should not discard a previously valid
+        // snapshot; the next thumbnail request will retry the reload.
+        return cached ? cached : std::make_shared<const std::string>();
+    }
+    auto next = std::make_shared<const std::string>(bytes.begin(), bytes.end());
+    cached = next;
+    cachedSize = size;
+    cachedTime = attr.ftLastWriteTime;
+    return next;
 }
 
 bool IsNoBadgeFormat(const char* format) {
@@ -279,7 +284,7 @@ bool DrawBadge(Gdiplus::Graphics& g, int canvasW, int canvasH, const char* forma
 
 // 插件返回的 BGRA（预乘）→ HBITMAP。缩略图尺寸很小，拷一次可忽略。
 HBITMAP BgraToHBitmap(const uint8_t* bgra, uint32_t w, uint32_t h, uint32_t stride) {
-    if (!bgra || w == 0 || h == 0) return nullptr;
+    if (!bgra || w == 0 || h == 0 || stride < w * 4) return nullptr;
     v233::Bitmap32 bmp;
     bmp.width = w;
     bmp.height = h;
@@ -405,7 +410,6 @@ public:
         if (!filePath) return E_INVALIDARG;
         try {
             path_ = filePath;
-            packagePng_ = IsPackagePng(path_);
             loaded_ = PeekFile(path_, 64 * 1024, head_);
 
             HANDLE file = CreateFileW(path_.c_str(), GENERIC_READ,
@@ -439,19 +443,25 @@ public:
 
             STATSTG stat{};
             HRESULT status = stream->Stat(&stat, STATFLAG_DEFAULT);
-            if (FAILED(status)) {
-                stat = {};
-                status = stream->Stat(&stat, STATFLAG_NONAME);
-            }
             if (SUCCEEDED(status)) {
-                packagePng_ = stat.pwcsName && IsPackagePng(stat.pwcsName);
-                anonymous_ = !stat.pwcsName || !wcschr(stat.pwcsName, L'\\');
-                CoTaskMemFree(stat.pwcsName);
                 fileSize_ = static_cast<uint64_t>(stat.cbSize.QuadPart);
+                try {
+                    if (stat.pwcsName && *stat.pwcsName &&
+                        (wcschr(stat.pwcsName, L'\\') || wcschr(stat.pwcsName, L'/')))
+                        path_ = stat.pwcsName;
+                } catch (...) {
+                    if (stat.pwcsName) CoTaskMemFree(stat.pwcsName);
+                    throw;
+                }
+                if (stat.pwcsName) CoTaskMemFree(stat.pwcsName);
                 if (fileSize_ > 0) {
                     stream_ = stream;
                     stream_->AddRef();
                 }
+            } else {
+                // STAT may be unsupported; for Shell icon-role detection only
+                // use a name explicitly returned by STAT, never stream bytes.
+                fileSize_ = 0;
             }
         } catch (...) {
             loaded_ = false;
@@ -478,6 +488,17 @@ public:
             if (ReturnFromWic(cx, phbmp, alphaType)) return S_OK;
             return E_NOTIMPL;
         }
+
+        const std::string extLabel = ExtensionLabel();
+        std::vector<uint8_t> packageCandidate;
+        // Explorer normally hands thumbnail handlers an anonymous IStream, so
+        // path-based identification is not available on the real Shell path.
+        // Use the full-file SHA-256 of a known package icon instead. A byte-
+        // identical copy is indistinguishable from the package asset here.
+        const auto packageIndex = PackageLogoIndex();
+        const bool indexedPackageLogo = extLabel == "PNG" && fileSize_ > 0 &&
+            fileSize_ <= (1u << 20) && LoadWholeFile(packageCandidate) &&
+            v233::thumb::MatchesPackageLogo(packageCandidate, *packageIndex);
 
         v233::plugin::InvokeContext ctx;
         ctx.path = path_;
@@ -527,9 +548,12 @@ public:
                 retry.targetLongest = 256;
                 v233_result again = v233::plugin::Invoke(decoder, retry);
                 if (again.status == V233_OK && again.image.pixels) {
-                    HBITMAP hbmpSmall = FinalizeThumbnail(
-                        again.image.pixels, again.image.width, again.image.height,
-                        again.image.stride, again.format, cx, /*allowUpscale=*/true);
+                    HBITMAP hbmpSmall = indexedPackageLogo
+                        ? CenterBgraToHBitmap(again.image.pixels, again.image.width,
+                                              again.image.height, again.image.stride, cx)
+                        : FinalizeThumbnail(
+                            again.image.pixels, again.image.width, again.image.height,
+                            again.image.stride, again.format, cx, /*allowUpscale=*/true);
                     v233::plugin::Release(again);
                     if (hbmpSmall) {
                         *phbmp = hbmpSmall;
@@ -543,10 +567,20 @@ public:
 return E_NOTIMPL;
         }
 
+        // 解码格式比扩展名更可靠；例如内容为 SVG、后缀误写为 .png。
+        const char* format = result.format;
+        const std::string decoded = format ? format : "";
+        const std::string_view label = decoded.empty() ? std::string_view(extLabel)
+                                                       : std::string_view(decoded);
+        const std::string stableLabel(label);
+
         // 统一出口：方形画布 + 等比居中 + 右下角角标
-        HBITMAP hbmp = FinalizeThumbnail(result.image.pixels, result.image.width,
-                                         result.image.height, result.image.stride,
-                                         result.format, cx);
+        HBITMAP hbmp = indexedPackageLogo
+            ? CenterBgraToHBitmap(result.image.pixels, result.image.width,
+                                  result.image.height, result.image.stride, cx)
+            : FinalizeThumbnail(result.image.pixels, result.image.width,
+                                result.image.height, result.image.stride,
+                                stableLabel.empty() ? nullptr : stableLabel.c_str(), cx);
         v233::plugin::Release(result);
         if (!hbmp) return E_NOTIMPL;
 
@@ -561,9 +595,16 @@ private:
         if (path_.empty()) return std::string();
         const size_t dot = path_.find_last_of(L'.');
         if (dot == std::wstring::npos) return std::string();
+        const size_t slash = path_.find_last_of(L"\\/");
+        if (slash != std::wstring::npos && dot < slash) return std::string();
         std::wstring ext = path_.substr(dot + 1);
         for (auto& ch : ext) ch = static_cast<wchar_t>(towupper(ch));
-        std::string s(ext.begin(), ext.end());
+        std::string s;
+        s.reserve(ext.size());
+        for (wchar_t ch : ext) {
+            if (ch > 0x7F) return {};
+            s.push_back(static_cast<char>(ch));
+        }
         if (s == "JPEG") s = "JPG";
         if (s == "TIF") s = "TIFF";
         if (s == "HEIF") s = "HEIC";
@@ -584,12 +625,51 @@ private:
         if (eq(0, "II\x2A\x00", 4) || eq(0, "MM\x00\x2A", 4)) return "TIFF";
         if (eq(0, "DDS ", 4)) return "DDS";
         if (eq(0, "II\xBC\x01", 4) || eq(0, "MM\x00\xBC", 4)) return "JXR";
+        // SVG can start with an XML declaration, BOM, comments, or whitespace;
+        // inspect a bounded textual prefix instead of requiring byte zero.
+        if (n >= 4) {
+            size_t pos = 0;
+            if (n >= 3 && d[0] == 0xEF && d[1] == 0xBB && d[2] == 0xBF) pos = 3;
+            while (pos < n && pos < 4096 && (d[pos] == ' ' || d[pos] == '\t' ||
+                   d[pos] == '\r' || d[pos] == '\n')) ++pos;
+            if (n - pos >= 4 && std::memcmp(d + pos, "<svg", 4) == 0) return "SVG";
+            if (n - pos >= 5 && std::memcmp(d + pos, "<?xml", 5) == 0) {
+                const std::string prefix(reinterpret_cast<const char*>(d + pos),
+                                         std::min<size_t>(n - pos, 4096));
+                if (prefix.find("<svg") != std::string::npos) return "SVG";
+            }
+        }
         if (n >= 12 && eq(0, "RIFF", 4) && eq(8, "WEBP", 4)) return "WEBP";
         if (n >= 12 && eq(4, "ftyp", 4)) {
-            if (eq(8, "heic", 4) || eq(8, "heix", 4) || eq(8, "mif1", 4)) return "HEIC";
-            if (eq(8, "avif", 4)) return "AVIF";
+            if (eq(8, "avif", 4) || eq(8, "avis", 4)) return "AVIF";
+            if (eq(8, "heic", 4) || eq(8, "heix", 4) || eq(8, "hevc", 4) ||
+                eq(8, "hevx", 4) || eq(8, "mif1", 4) || eq(8, "msf1", 4)) return "HEIC";
         }
         return std::string();
+    }
+
+    static HBITMAP CenterBgraToHBitmap(const uint8_t* bgra, uint32_t w,
+                                      uint32_t h, uint32_t stride, UINT requested) {
+        if (!bgra || !w || !h || stride < w * 4) return nullptr;
+        const uint32_t side = std::min<UINT>(std::max<UINT>(requested, 1u), 1024u);
+        std::vector<uint8_t> canvas;
+        try { canvas.assign(static_cast<size_t>(side) * side * 4, 0); }
+        catch (...) { return nullptr; }
+        const double scale = std::min(static_cast<double>(side) / w,
+                                      static_cast<double>(side) / h);
+        const uint32_t outW = std::max(1u, static_cast<uint32_t>(std::lround(w * scale)));
+        const uint32_t outH = std::max(1u, static_cast<uint32_t>(std::lround(h * scale)));
+        const uint32_t left = (side - outW) / 2;
+        const uint32_t top = (side - outH) / 2;
+        for (uint32_t y = 0; y < outH; ++y) {
+            const uint32_t sy = std::min(h - 1, static_cast<uint32_t>((static_cast<uint64_t>(y) * h) / outH));
+            for (uint32_t x = 0; x < outW; ++x) {
+                const uint32_t sx = std::min(w - 1, static_cast<uint32_t>((static_cast<uint64_t>(x) * w) / outW));
+                std::memcpy(canvas.data() + (static_cast<size_t>(top + y) * side + left + x) * 4,
+                            bgra + static_cast<size_t>(sy) * stride + sx * 4, 4);
+            }
+        }
+        return BgraToHBitmap(canvas.data(), side, side, side * 4);
     }
 
     // 没有解码器插件认领时的兜底：WIC 直接解常见位图，同样画角标。
@@ -604,13 +684,16 @@ private:
         v233::Bitmap32 bmp;
         if (!v233::DecodeToBgra(data.data(), data.size(), cx, 0, bmp)) return false;
 
-        // 有路径用扩展名；IStream 情况没有路径，就嗅探文件头
-        std::string label = ExtensionLabel();
-        if (label.empty()) label = SniffLabel(data.data(), data.size());
-        const bool logo = label == "PNG" && (packagePng_ ||
-            (path_.empty() && anonymous_ && MatchesPackageLogo(data)));
-        HBITMAP hbmp = logo
-            ? BgraToHBitmap(bmp.pixels.data(), bmp.width, bmp.height, bmp.width * 4)
+        // 依据完整输入数据识别真实格式；防止 SVG 内容使用 .png 后缀时
+        // 获得错误的 PNG 角标。若头部嗅探未命中再回退到扩展名。
+        std::string label = SniffLabel(data.data(), data.size());
+        if (label.empty()) label = ExtensionLabel();
+        const auto packageIndex = PackageLogoIndex();
+        const bool indexedPackageLogo = label == "PNG" && data.size() <= (1u << 20) &&
+            v233::thumb::MatchesPackageLogo(data, *packageIndex);
+        HBITMAP hbmp = indexedPackageLogo
+            ? CenterBgraToHBitmap(bmp.pixels.data(), bmp.width, bmp.height,
+                                  bmp.width * 4, cx)
             : FinalizeThumbnail(bmp.pixels.data(), bmp.width, bmp.height, bmp.width * 4,
                                 label.c_str(), cx);
         if (!hbmp) return false;
@@ -655,8 +738,6 @@ private:
 
     std::atomic<long> ref_{1};
     std::wstring path_;
-    bool packagePng_ = false;
-    bool anonymous_ = true;
     IStream* stream_ = nullptr;
     std::vector<uint8_t> head_;
     uint64_t fileSize_ = 0;

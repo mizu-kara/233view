@@ -2,6 +2,30 @@
 
 格式参考 Keep a Changelog；版本号遵循 05-版本规划 §0。
 
+## 2.1.3（2026-12-21）
+
+### 修复
+
+- **Windows 应用图标被误绘 PNG 角标**：缩略图处理器把完整 PNG 字节与 AppX 包图标 SHA-256 索引精确比较，命中即返回原图标，不再依赖真实 Shell 多数情况下拿不到的路径。普通 PNG 继续显示格式角标；与包图标字节完全相同的副本也会免标，这是精确摘要方案的已知边界。
+- **错误扩展名导致角标格式错误**：插件解码成功时按解码器识别的真实格式标注；WIC 路径按完整输入数据的文件头识别格式，例如 SVG 内容使用 `.png` 后缀时继续显示 SVG 角标，不会误画 PNG。
+- **包图标索引会随 Windows 应用更新失效**：索引改为在安装时生成，并注册当前用户的登录/每日计划任务定期刷新；缩略图 DLL 检测 `package-logos.sha256` 时间和大小变化后热重载，无需等 Explorer 宿主重启。233View 启动时若索引超过 24 小时也会在后台刷新，作为任务计划不可用时的兜底。
+- **便携版缓存迁移因 `Build=0` 失效**：修正打包脚本对 `V233_BUILD_ID` 的读取；便携版迁移改由稳定的 `Migration=package-icon-badge-v1` 状态控制，不再被缺失或异常的 build id 静默跳过。首次登记或迁移失败后重试都会清一次旧缩略图缓存，成功后再次安装不重复清理。
+- **Inno 安装器漏迁旧 2.1.2 与同版本重装**：没有 `InstallData` 的旧安装、同版本修复安装和上次迁移未完成的安装都会触发一次性缓存迁移；迁移完成标记存在时不再重复清理。修复版独立升为 2.1.3，构建号统一为 `20261221`。
+- **正式安装器恢复为直接 `setup.exe`**：Inno Setup 继续生成 `233View-2.1.3-setup.exe`，设置页“检查更新”通过 `manifest.json` 下载并静默运行该 EXE；卸载器会注销缩略图处理器与索引刷新任务、恢复受管 `ShowTypeOverlay` 快照、清理注册表与快捷方式，并可选择是否保留用户设置/缓存。ZIP 脚本安装器只保留为 `installer\iexpress` 的备用方案，不作为正式发布物。
+- **便携版卸载残留与 DefaultIcon 误删**：卸载后同时清理实际缓存目录 `%LOCALAPPDATA%\cache\233View`；注销时只删除仍指向 233View `icons\` 目录的 `DefaultIcon`，不再无条件删除其他程序写入的值；卸载会移除 `CacheMigration` 状态，下次重新安装可重新执行必要迁移。
+- **发布物与文档不一致**：`tools/make-release.ps1` 重新生成 `setup.exe`、便携 ZIP、`manifest.json`、`SHA256SUMS.txt` 与 `BUILD-INFO.txt`，并同步到 `out\` 供设置页更新检查和发布脚本使用；同步更新 README 安装说明和包内 `CHANGELOG.md`。
+
+### 验证
+
+- Windows PowerShell 5.1 解析全部构建/安装/卸载脚本通过；包图标 SHA-256 匹配单测通过。
+- 便携版状态机以隔离 `LOCALAPPDATA` 和模拟注册脚本验证：首次调用带 `-ClearThumbnailCache`，成功写入 marker 后重复安装不再清理；即使版本文件写成 `Build=0`，已存在 marker 仍不会误触发。
+- 在独立目录生成 `package-logos.sha256` 成功（2529 个唯一摘要）；用新 DLL 在同一进程内先无索引、后写入匹配摘要调用缩略图接口，确认索引变化会热重载并切换输出。
+- `make-release.ps1` 生成 `233View-2.1.3-setup.exe`、`233View-2.1.3-portable.zip`、`manifest.json`、`SHA256SUMS.txt` 与 `BUILD-INFO.txt`；manifest 的 `version/url/sha256/size` 与 setup 文件一致，便携版内 `version.txt` 为 `Version=2.1.3 / Build=20261221`，二进制与 `dist` 哈希一致。
+- 实机 `setup.exe` 升级通过：先静默安装旧 2.1.2，再用最终 2.1.3 setup 按设置页更新使用的 `/SILENT /SUPPRESSMSGBOXES /NORESTART` 参数安装，退出码 0；升级会创建新的卸载日志，不再继承旧版无条件删用户数据的条目，旧用户目录哨兵文件在升级后仍存在；计划任务 Ready 且为登录/每日双触发，手动运行结果 0，索引 2565 条。
+- 实机 `setup.exe` 静默卸载通过：按 ARP 的 `QuietUninstallString` 调用，退出码 0；程序目录、ARP、CLSID/扩展注册、任务、快捷方式与 `Software\233View` 清理完成，三个用户目录中的哨兵文件全部保留。此前发现旧 2.1.2 卸载日志会被 Inno 追加并继续无条件删用户数据，已用 `PrepareToInstall` 清理旧卸载日志修复并复测。
+- 真实 Shell 缩略图回归通过：Notepad `txtfile.targetsize-48.png` 在 96/256 档 PNG 角标主色像素均为 0，字节相同的副本也为 0；普通 `barbara.png` 在 96/256 档分别有 738/3251 个角标主色像素。
+- ZIP 脚本安装器保留为 `installer\iexpress` 备用方案；其独立实机升级、ARP 静默卸载和重装路径也已通过，但不再作为正式发布物。
+
 ## 2.1.2（2026-12-16）
 
 ### 修复

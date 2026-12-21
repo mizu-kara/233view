@@ -27,12 +27,16 @@ foreach ($r in $required) {
 }
 
 # read version from the generated version.h (single truth)
-$version = '0.0.0'
+$version = ''
+$build = ''
 $vh = Join-Path $root 'build\gen\v233\version.h'
-if (Test-Path $vh) {
-    $m = Select-String -Path $vh -Pattern 'V233_VERSION_STRING "(.+?)"'
-    if ($m) { $version = $m.Matches[0].Groups[1].Value }
-}
+if (-not (Test-Path $vh)) { throw "version.h not found - run tools\build.ps1 first" }
+$m = Select-String -Path $vh -Pattern 'V233_VERSION_STRING\s+"(.+?)"'
+if ($m) { $version = $m.Matches[0].Groups[1].Value }
+$m = Select-String -Path $vh -Pattern 'V233_BUILD_ID\s+"(.+?)"'
+if ($m) { $build = $m.Matches[0].Groups[1].Value }
+if (-not $version -or $version -eq '0.0.0') { throw "V233_VERSION_STRING missing from version.h" }
+if (-not $build -or $build -eq '0') { throw "V233_BUILD_ID missing from version.h" }
 
 $stage = Join-Path $env:TEMP ("233view-portable-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -42,8 +46,16 @@ try {
     # helpers shipped inside the zip
     Copy-Item (Join-Path $root 'tools\register-thumb.ps1') $stage -Force
     Copy-Item (Join-Path $root 'tools\index-package-logos.ps1') $stage -Force
-    Copy-Item (Join-Path $root 'tools\portable\install.bat') $stage -Force
-    Copy-Item (Join-Path $root 'tools\portable\uninstall.bat') $stage -Force
+    Copy-Item (Join-Path $root 'tools\clear-thumb-cache.ps1') $stage -Force
+    Copy-Item (Join-Path $root 'tools\register-icon-index-task.ps1') $stage -Force
+    # cmd.exe is happiest with CRLF files; normalize on the staged copy so the
+    # repository can keep its normal line endings.
+    foreach ($bat in @('install.bat', 'uninstall.bat')) {
+        $text = [IO.File]::ReadAllText((Join-Path $root ('tools\portable\' + $bat)))
+        $text = $text.Replace("`r`n", "`n").Replace("`r", "`n").Replace("`n", "`r`n")
+        [IO.File]::WriteAllText((Join-Path $stage $bat), $text, [Text.Encoding]::ASCII)
+    }
+    Set-Content -LiteralPath (Join-Path $stage 'version.txt') -Value "Build=$build`r`nVersion=$version" -Encoding ascii
 
     if (-not $OutDir) { $OutDir = Join-Path $root 'out' }
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null

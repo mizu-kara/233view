@@ -86,6 +86,8 @@ Name: "showtypeoverlay"; \
 
 [Files]
 Source: "..\tools\index-package-logos.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\tools\register-icon-index-task.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\tools\clear-thumb-cache.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
@@ -144,36 +146,113 @@ Root: HKCU; Subkey: "Software\Classes\.eps\DefaultIcon"; ValueType: string; Valu
 Root: HKCU; Subkey: "Software\Classes\.svg\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\icons\svg.ico"; Flags: uninsdeletekey
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\index-package-logos.ps1"""; Flags: runhidden
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\index-package-logos.ps1"""; Flags: runhidden; StatusMsg: "Refreshing package icon index..."
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\register-icon-index-task.ps1"" -Directory ""{app}"""; Flags: runhidden; StatusMsg: "Scheduling package icon index refresh..."
+; One-time legacy migration. The marker is written only after cache files are removed.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+    Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\clear-thumb-cache.ps1"""; \
+    Flags: runhidden; Check: ShouldClearThumbCache
 Filename: "{app}\233View.exe"; Description: "{cm:LaunchApp}"; \
     Flags: postinstall skipifsilent nowait
-; 2.0.8 changed badge geometry. Windows serves thumbnails from thumbcache_*.db,
-; so an upgrade would otherwise keep showing the old badge sizes until a file
-; changes. Delete the cache; Explorer rebuilds it on demand.
-Filename: "{cmd}"; \
-    Parameters: "/c del /f /q ""{localappdata}\Microsoft\Windows\Explorer\thumbcache_*.db"" 2>nul"; \
-    Flags: runhidden
-
 [UninstallRun]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+    Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\register-icon-index-task.ps1"" -Directory ""{app}"" -Unregister"; \
+    Flags: runhidden; RunOnceId: "RemoveIndexRefreshTask"
 ; dllhost keeps the thumb DLL loaded -- close the surrogates holding it first,
 ; otherwise the uninstaller cannot delete the file (docs/02 P2 trap).
 Filename: "powershell.exe"; \
     Parameters: "-NoProfile -Command ""Get-Process dllhost -ErrorAction SilentlyContinue | ForEach-Object {{ try {{ if ($_.Modules | Where-Object ModuleName -like '*View.Thumb*') {{ Stop-Process -Id $_.Id -Force }} }} catch {{}} }}"""; \
     Flags: runhidden; RunOnceId: "KillDllHostSurrogates"
 ; Registration is removed by [Registry]'s uninsdeletekey flags, not regsvr32.
-
 [UninstallDelete]
 Type: files; Name: "{app}\package-logos.sha256"
-; Clean uninstall also removes settings and cache.
-; NOTE the real paths: Qt6 on Windows resolves GenericConfigLocation to
-; %LOCALAPPDATA% (not %APPDATA%) and GenericCacheLocation to
-; %LOCALAPPDATA%\cache -- so the cache lives one level deeper than docs/07 used
-; to claim. All three are listed here; missing ones are harmless.
-Type: filesandordirs; Name: "{localappdata}\233View"
-Type: filesandordirs; Name: "{localappdata}\cache\233View"
-Type: filesandordirs; Name: "{userappdata}\233View"
-
+Type: files; Name: "{app}\clear-thumb-cache.ps1"
+; User data is removed only in CurUninstallStepChanged, after the interactive
+; keep/delete decision. [UninstallDelete] runs without that guard on /SILENT.
 [Code]
+var
+ClearThumbCache: Boolean;
+PreserveUserData: Boolean;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  OldUninstallLog: string;
+  OldUninstallExe: string;
+begin
+  Result := '';
+  // Old 2.1.2 uninstall logs contained unconditional user-data delete entries.
+  // Inno normally appends to that log on upgrade, which would bypass the new
+  // keep/delete prompt. Drop only the old uninstaller payload so this upgrade
+  // starts a fresh log; the new setup recreates both files below.
+  OldUninstallLog := ExpandConstant('{app}\unins000.dat');
+  OldUninstallExe := ExpandConstant('{app}\unins000.exe');
+  if FileExists(OldUninstallLog) then begin
+    DeleteFile(OldUninstallExe);
+    DeleteFile(OldUninstallLog);
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+var
+  PreviousVersion: string;
+  PreviousUninstallString: string;
+  PreviousInstalledBuild: string;
+  UninstallRecordFound: Boolean;
+begin
+  // AppId is stable across releases. Inno's uninstall registration is present
+  // for a previous per-user install, absent on first install and after uninstall.
+  PreviousInstalledBuild := '';
+  UninstallRecordFound := RegQueryStringValue(HKCU,
+    'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1B2C3D4-E5F6-4789-9ABC-DEF012345678}_is1',
+    'DisplayVersion', PreviousVersion);
+  if not UninstallRecordFound then begin
+    UninstallRecordFound := RegQueryStringValue(HKCU,
+      'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1B2C3D4-E5F6-4789-9ABC-DEF012345678}_is1',
+      'UninstallString', PreviousUninstallString);
+  end;
+  if not UninstallRecordFound then begin
+    ClearThumbCache := False;
+    Result := True;
+    Exit;
+  end;
+  if RegQueryStringValue(HKCU, 'Software\233View\InstallData',
+       'InstalledBuild', PreviousInstalledBuild) then begin
+    // A stable marker survives later build changes and suppresses legacy-only
+    // cache migration on every subsequent upgrade. Pending states can retry.
+    if PreviousInstalledBuild = 'migrated-package-icon-badge-v1' then
+      ClearThumbCache := False
+    else if Pos('pending-', PreviousInstalledBuild) = 1 then
+      ClearThumbCache := True
+    else if PreviousInstalledBuild = '{#AppBuild}' then
+      ClearThumbCache := False
+    else
+      ClearThumbCache := True;
+  end else begin
+    // Older 2.1.2 builds did not write InstallData at all. Any prior uninstall
+    // record without the new build state must run the migration once, including
+    // a same-version repack and a repair install.
+    ClearThumbCache := True;
+  end;
+  ClearThumbCache := ClearThumbCache and not FileExists(
+    ExpandConstant('{localappdata}\233View\cache-migration-package-icon-badge-v1.done'));
+  Result := True;
+end;
+
+function ShouldClearThumbCache: Boolean;
+begin
+  Result := ClearThumbCache;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  // Keep user data by default, including silent uninstall; interactive users may opt in to cleanup.
+  PreserveUserData := True;
+  if not UninstallSilent then
+    PreserveUserData := MsgBox('Keep 233VIEW settings and cache?', mbConfirmation,
+                               MB_YESNO or MB_DEFBUTTON1) = IDYES;
+  Result := True;
+end;
+
 // Remove a ShellEx handler only when its default value is our CLSID.
 // {e357fccd-a995-4576-b01f-234630154e96} is the shared IThumbnailProvider GUID,
 // so an unconditional key deletion would also remove third-party handlers.
@@ -189,53 +268,92 @@ begin
       RegDeleteKeyIncludingSubkeys(HKCU, Key);
 end;
 
-// Before we touch ShowTypeOverlay, save the original value (including "was not
-// set") into Software\233View\UninstallData so uninstall can restore it exactly.
+// Preserve ShowTypeOverlay state across upgrades and user-setting task changes.
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Root: string;
-  HadOld: Boolean;
-  OldVal: Cardinal;
+  HadOverlayValue: Boolean;
+  OriginalOverlayValue: Cardinal;
+  ManagedOverlay: Cardinal;
+  InstalledBuild: string;
+  HasInstalledBuild: Boolean;
 begin
   if CurStep = ssInstall then begin
     RemoveStaleOwnHandler('.ico');
     RemoveStaleOwnHandler('AsepriteFile');
     Root := 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';
-    HadOld := RegQueryDWordValue(HKCU, Root, 'ShowTypeOverlay', OldVal);
-    RegWriteDWordValue(HKCU, 'Software\233View\UninstallData', 'HadShowTypeOverlay', Ord(HadOld));
-    if HadOld then
-      RegWriteDWordValue(HKCU, 'Software\233View\UninstallData', 'ShowTypeOverlayOld', OldVal);
-    if WizardIsTaskSelected('showtypeoverlay') then
+    if WizardIsTaskSelected('showtypeoverlay') then begin
+      if not (RegQueryDWordValue(HKCU, 'Software\233View\OverlayBackup',
+                                 'Managed', ManagedOverlay) and (ManagedOverlay <> 0)) then begin
+        HadOverlayValue := RegQueryDWordValue(HKCU, Root, 'ShowTypeOverlay', OriginalOverlayValue);
+        RegWriteDWordValue(HKCU, 'Software\233View\OverlayBackup',
+                           'HadValue', Ord(HadOverlayValue));
+        if HadOverlayValue then
+          RegWriteDWordValue(HKCU, 'Software\233View\OverlayBackup',
+                             'Original', OriginalOverlayValue);
+        RegWriteDWordValue(HKCU, 'Software\233View\OverlayBackup', 'Managed', 1);
+      end;
       RegWriteDWordValue(HKCU, Root, 'ShowTypeOverlay', 0);
+    end;
+  end;
+  if CurStep = ssPostInstall then begin
+    HasInstalledBuild := RegQueryStringValue(HKCU, 'Software\233View\InstallData',
+      'InstalledBuild', InstalledBuild);
+    if not ClearThumbCache then begin
+      if HasInstalledBuild then begin
+        if InstalledBuild = 'migrated-package-icon-badge-v1' then
+          RegWriteStringValue(HKCU, 'Software\233View\InstallData',
+                              'InstalledBuild', InstalledBuild)
+        else if Pos('pending-', InstalledBuild) <> 1 then
+          RegWriteStringValue(HKCU, 'Software\233View\InstallData',
+                              'InstalledBuild', '{#AppBuild}');
+      end else begin
+        RegWriteStringValue(HKCU, 'Software\233View\InstallData',
+                            'InstalledBuild', '{#AppBuild}');
+      end;
+    end else begin
+      RegWriteStringValue(HKCU, 'Software\233View\InstallData',
+                          'InstalledBuild', 'pending-{#AppBuild}');
+    end;
   end;
 end;
 
-// Restore ShowTypeOverlay exactly (value or absence), then remove the default-app
-// registration leftovers that Settings -> Default program may have created.
+// Remove the default-app registration leftovers that Settings -> Default program may have created.
 // We never touch FileExts UserChoice: that is owned by Windows and the user.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Root: string;
-  HadOld: Boolean;
-  OldVal: Cardinal;
+  ManagedOverlay: Cardinal;
+  HadOverlayValue: Cardinal;
+  OriginalOverlayValue: Cardinal;
 begin
   if CurUninstallStep = usPostUninstall then begin
     RemoveStaleOwnHandler('.ico');
     RemoveStaleOwnHandler('AsepriteFile');
     Root := 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';
-    HadOld := RegQueryDWordValue(HKCU, 'Software\233View\UninstallData',
-                                 'HadShowTypeOverlay', OldVal) and (OldVal <> 0);
-    if HadOld and RegQueryDWordValue(HKCU, 'Software\233View\UninstallData',
-                                     'ShowTypeOverlayOld', OldVal) then
-      RegWriteDWordValue(HKCU, Root, 'ShowTypeOverlay', OldVal)
-    else
-      RegDeleteValue(HKCU, Root, 'ShowTypeOverlay');
+    if RegQueryDWordValue(HKCU, 'Software\233View\OverlayBackup',
+                          'Managed', ManagedOverlay) and (ManagedOverlay <> 0) then begin
+      if RegQueryDWordValue(HKCU, 'Software\233View\OverlayBackup',
+                            'HadValue', HadOverlayValue) and (HadOverlayValue <> 0) and
+         RegQueryDWordValue(HKCU, 'Software\233View\OverlayBackup',
+                            'Original', OriginalOverlayValue) then
+        RegWriteDWordValue(HKCU, Root, 'ShowTypeOverlay', OriginalOverlayValue)
+      else
+        RegDeleteValue(HKCU, Root, 'ShowTypeOverlay');
+      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\233View\OverlayBackup');
+    end;
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\233View\InstallData');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\233View\CacheMigration');
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\233View\UninstallData');
-
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\233VIEW.Image');
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Applications\233View.exe');
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\233VIEW\Capabilities');
     RegDeleteValue(HKCU, 'Software\RegisteredApplications', '233VIEW');
     RegDeleteKeyIfEmpty(HKCU, 'Software\233VIEW');
+    if not PreserveUserData then begin
+      DelTree(ExpandConstant('{localappdata}\233View'), True, True, True);
+      DelTree(ExpandConstant('{localappdata}\cache\233View'), True, True, True);
+      DelTree(ExpandConstant('{userappdata}\233View'), True, True, True);
+    end;
   end;
 end;

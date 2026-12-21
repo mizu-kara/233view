@@ -17,6 +17,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -2059,6 +2060,35 @@ private:
     int pageIndex_ = 0;
 };
 
+namespace {
+
+// Explorer can keep showing cached AppX icons after Store apps update. The
+// installer also registers a scheduled refresh; this is a no-task-scheduler
+// fallback that only runs when the viewer starts and the index is stale.
+void RefreshPackageLogoIndexIfStale() {
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QString index = appDir + QStringLiteral("/package-logos.sha256");
+    const QString script = appDir + QStringLiteral("/index-package-logos.ps1");
+    const QFileInfo indexInfo(index);
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const bool stale = !QFileInfo::exists(script) ? false :
+        (!indexInfo.exists() || indexInfo.lastModified().toUTC().secsTo(now) > 24 * 3600);
+    if (!stale) return;
+    const QString powershell = QDir::toNativeSeparators(
+        qEnvironmentVariable("SystemRoot", QStringLiteral("C:\\Windows")) +
+        QStringLiteral("/System32/WindowsPowerShell/v1.0/powershell.exe"));
+    QProcess::startDetached(powershell, {
+        QStringLiteral("-NoProfile"),
+        QStringLiteral("-NonInteractive"),
+        QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"),
+        QStringLiteral("-WindowStyle"), QStringLiteral("Hidden"),
+        QStringLiteral("-File"), QDir::toNativeSeparators(script),
+        QStringLiteral("-Directory"), QDir::toNativeSeparators(appDir),
+    });
+}
+
+}  // namespace
+
 int main(int argc, char** argv) {
     // 界面缩放必须在 QApplication 之前定（Qt 的高 DPI 缩放只在启动时读一次）
     const QString scaleFactor = v233::cfg::Config::PeekScaleFactor();
@@ -2075,6 +2105,7 @@ int main(int argc, char** argv) {
                         .arg(QStringLiteral(V233_PRODUCT_NAME),
                              QStringLiteral(V233_VERSION_STRING),
                              QStringLiteral(V233_BUILD_ID)));
+    RefreshPackageLogoIndexIfStale();
 
     // 设置：读 ini → 语言 → 主题（默认跟随系统）→ 全局样式
     v233::cfg::Config::Get().Load();

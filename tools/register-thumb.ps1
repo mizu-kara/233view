@@ -6,7 +6,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Dll,
     [ValidateSet('User', 'Machine')][string]$Scope = 'User',
-    [switch]$Unregister
+    [switch]$Unregister,
+    [switch]$ClearThumbnailCache
 )
 
 $ErrorActionPreference = 'Stop'
@@ -51,6 +52,54 @@ function Remove-HandlerIfOurs {
     }
 }
 
+function Remove-DefaultIconIfOurs {
+    param([string]$Extension)
+    $key = "$root\$Extension\DefaultIcon"
+    if (-not (Test-Path -LiteralPath $key)) { return }
+    $current = [string](Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).'(default)'
+    if (-not $current) { return }
+    $value = $current.Trim()
+    if ($value -match '^\s*"([^"]+)"(?:\s*,\s*-?\d+)?\s*$') {
+        $value = $Matches[1]
+    } elseif ($value -match '^(.*?)\s*,\s*-?\d+\s*$') {
+        $value = $Matches[1]
+    }
+    $expected = Join-Path $iconsDir (($Extension -replace '^\.', '') + '.ico')
+    try {
+        $actualFull = [IO.Path]::GetFullPath($value)
+        $expectedFull = [IO.Path]::GetFullPath($expected)
+    } catch { return }
+    if ([string]::Equals($actualFull, $expectedFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+        Remove-Item -LiteralPath $key -Recurse -Force
+        "removed $key"
+    } else {
+        "kept $key (belongs to another icon)"
+    }
+}
+
+function Set-IndexRefreshTask {
+    param([bool]$Remove)
+    $script = Join-Path $PSScriptRoot 'register-icon-index-task.ps1'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) {
+        if ($Remove) { return }
+        Write-Warning "Index refresh task helper missing: $script"
+        return
+    }
+    try {
+        if ($Remove) {
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script `
+                -Directory (Split-Path -Parent $dllPath) -Unregister
+        } else {
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script `
+                -Directory (Split-Path -Parent $dllPath)
+        }
+        if ($LASTEXITCODE -ne 0) { throw "helper exited with code $LASTEXITCODE" }
+    } catch {
+        if ($Remove) { throw }
+        Write-Warning "Package logo index task unavailable: $_"
+    }
+}
+
 # File-type icons (DefaultIcon) for OUR formats only -- never overwrite system
 # formats such as .png/.jpg, which already have thumbnails and icons.
 $OWN_FORMATS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg', 
@@ -58,10 +107,9 @@ $OWN_FORMATS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg',
 $iconsDir = Join-Path (Split-Path -Parent $dllPath) 'icons'
 
 if ($Unregister) {
-    Remove-Item -LiteralPath (Join-Path (Split-Path $dllPath) 'package-logos.sha256') -ErrorAction SilentlyContinue
+    Set-IndexRefreshTask $true
     foreach ($ext in $OWN_FORMATS) {
-        $p = "$root\$ext\DefaultIcon"
-        if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
+        Remove-DefaultIconIfOurs $ext
     }
     foreach ($ext in $EXTENSIONS) {
         $p = "$root\$ext\ShellEx\$THUMB_HANDLER"
@@ -77,6 +125,8 @@ if ($Unregister) {
     Remove-HandlerIfOurs $p
     $p = "$root\CLSID\$CLSID"
     if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force; "removed $p" }
+    Remove-Item -LiteralPath (Join-Path (Split-Path $dllPath) 'package-logos.sha256') -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath 'HKCU:\Software\233View\CacheMigration' -Recurse -Force -ErrorAction SilentlyContinue
 } else {
     New-Item -Path "$root\CLSID\$CLSID" -Force | Out-Null
     Set-ItemProperty -LiteralPath "$root\CLSID\$CLSID" -Name '(default)' -Value $NAME
@@ -98,7 +148,18 @@ if ($Unregister) {
     }
     "registered CLSID -> $dllPath  (scope=$Scope)"
     try { & (Join-Path $PSScriptRoot 'index-package-logos.ps1') -Directory (Split-Path $dllPath) }
-    catch { Write-Warning "Package logo index unavailable: $_" }
+    catch {
+        Write-Warning "Package logo index unavailable: $_"
+        if (-not (Test-Path -LiteralPath (Join-Path (Split-Path $dllPath) 'package-logos.sha256'))) {
+            foreach ($ext in $EXTENSIONS) {
+                $p = "$root\$ext\ShellEx\$THUMB_HANDLER"
+                Remove-HandlerIfOurs $p
+            }
+            $p = "$root\CLSID\$CLSID"
+            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+            throw 'Package logo index unavailable and no existing index can be reused; registration rolled back.'
+        }
+    }
 
     foreach ($ext in $OWN_FORMATS) {
         $ico = Join-Path $iconsDir (($ext -replace '^\.', '') + '.ico')
@@ -108,11 +169,23 @@ if ($Unregister) {
         Set-ItemProperty -LiteralPath $p -Name '(default)' -Value $ico
         "file icon  $ext -> $ico"
     }
+    Set-IndexRefreshTask $false
 }
 
-# clear the thumbnail cache and notify the shell
-Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Explorer" -Filter 'thumbcache_*.db' -ErrorAction SilentlyContinue |
-    ForEach-Object { try { Remove-Item $_.FullName -Force -ErrorAction Stop; "cleared $($_.Name)" } catch { "skip $($_.Name): $($_.Exception.Message)" } }
+# Cache invalidation is opt-in; a first registration must leave Explorer's
+# existing cache untouched. Inno/portable upgrade logic opts in for migrations.
+if ($ClearThumbnailCache) {
+    $cachePath = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Explorer'
+    $failedCache = @()
+    Get-ChildItem -LiteralPath $cachePath -Filter 'thumbcache_*.db' -ErrorAction SilentlyContinue |
+        ForEach-Object {
+            try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop; "cleared $($_.Name)" }
+            catch { $failedCache += $_.FullName; Write-Warning "Could not remove $($_.Name): $_" }
+        }
+    if ($failedCache.Count -gt 0) {
+        throw "Thumbnail cache migration incomplete; $($failedCache.Count) file(s) remain."
+    }
+}
 
 [V233.Shell]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)  # SHCNE_ASSOCCHANGED
 "notified shell"

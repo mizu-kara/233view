@@ -120,6 +120,18 @@ void* HostAlloc(void* /*user*/, size_t bytes) {
 
 void HostFree(void* /*user*/, void* p) { std::free(p); }
 
+namespace {
+int32_t ProbeSafely(const v233_decoder_v1* decoder, const uint8_t* head, size_t size) {
+    int32_t score = 0;
+    __try {
+        score = decoder->probe(head, size);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        score = 0;  // 插件自己崩了，当它不认，别拖垮宿主
+    }
+    return score;
+}
+}  // namespace
+
 void Initialize(const std::wstring& decoderDir) {
     std::lock_guard<std::mutex> guard(g_lock);
     if (g_initialized) return;
@@ -164,34 +176,55 @@ const v233_decoder_v1* PickFor(const uint8_t* head, size_t n) {
     if (!head || n == 0) return nullptr;
     const v233_decoder_v1* best = nullptr;
     int32_t bestScore = 0;
-    for (const auto& d : g_decoders) {
-        int32_t score = 0;
-        __try {
-            score = d.api->probe(head, n);
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            score = 0;  // 插件自己崩了，当它不认，别拖垮宿主
+    std::vector<const v233_decoder_v1*> decoders;
+    {
+        std::lock_guard<std::mutex> lock(g_lock);
+        decoders.reserve(g_decoders.size());
+        for (const auto& d : g_decoders) {
+            if (d.api && d.api->probe) decoders.push_back(d.api);
         }
+    }
+    for (const auto* decoder : decoders) {
+        const int32_t score = ProbeSafely(decoder, head, n);
         if (score > bestScore) {
             bestScore = score;
-            best = d.api;
+            best = decoder;
         }
     }
     return best;
 }
 
-// 有路径时优先按扩展名选（插件声明了 extensions）。
+// 有路径时同时参考文件头探测与扩展名声明；内容识别与扩展名冲突时
+// 只允许已声明支持 SVG 的解码器覆盖错误后缀。
 // 为什么需要这个：PickFor 只拿得到文件头，而 OBJ 是纯文本、二进制 STL 的
 // 80 字节头是导出器名字——两者都没法靠嗅探可靠识别。宿主在
 // IInitializeWithFile 路径下是有文件名的，按扩展名匹配才是正解。
-// 只在扩展名没命中时才回退到 head 嗅探，避免误伤。
+// 内容探测优先于路径后缀，避免 SVG 内容被误命名为 .png 时派给 WIC。
 const v233_decoder_v1* PickForPath(const wchar_t* path, const uint8_t* head, size_t n) {
     if (path && *path) {
         char ext[16] = {0};
         if (LowerExtOf(path, ext, sizeof(ext))) {
-            std::lock_guard<std::mutex> lock(g_lock);
-            for (const auto& d : g_decoders) {
-                if (ExtensionDeclared(d.api->extensions, ext)) return d.api;
+            const v233_decoder_v1* extensionDecoder = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(g_lock);
+                for (const auto& d : g_decoders) {
+                    if (ExtensionDeclared(d.api->extensions, ext)) {
+                        extensionDecoder = d.api;
+                        break;
+                    }
+                }
             }
+            const v233_decoder_v1* contentDecoder = PickFor(head, n);
+            // Probe evidence overrides a misleading extension only when the
+            // selected decoder claims the actual extension, or recognizes SVG
+            // content whose file has a mismatched extension. This preserves
+            // decoder plugins with weak/empty probes (OBJ/STL) otherwise.
+            if (contentDecoder && ExtensionDeclared(contentDecoder->extensions, ext))
+                return contentDecoder;
+            if (contentDecoder && ExtensionDeclared(contentDecoder->extensions, "svg"))
+                return contentDecoder;
+            if (extensionDecoder) return extensionDecoder;
+            return contentDecoder;
         }
     }
     return PickFor(head, n);

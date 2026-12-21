@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
-project(233View VERSION 2.1.2 LANGUAGES C CXX)
+project(233View VERSION 2.1.3 LANGUAGES C CXX)
+
+include(CTest)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -178,6 +180,12 @@ add_executable(decoder_probe src/tools/decoder_probe.cpp)
 add_executable(png_probe src/tools/png_probe.cpp)
 target_link_libraries(png_probe PRIVATE windowscodecs ole32 oleaut32)
 target_link_libraries(decoder_probe PRIVATE v233_core)
+
+if(BUILD_TESTING AND WIN32)
+    add_executable(thumb_package_logo_match_test tests/thumb_package_logo_match.cpp)
+    target_link_libraries(thumb_package_logo_match_test PRIVATE bcrypt)
+    add_test(NAME thumb_package_logo_match COMMAND thumb_package_logo_match_test)
+endif()
 
 # ----------------------------------------------------- shell thumbnail DLL
 add_library(233ViewThumb SHARED
