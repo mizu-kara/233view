@@ -54,13 +54,77 @@ bool WriteAll(const std::wstring& path, const uint8_t* data, size_t n) {
 
 int32_t Probe(const uint8_t* head, size_t n) {
     if (!head || n < 4) return 0;
-    // SVG 是 XML 文本：前 4KB 里找 <svg
+    // SVG is XML text: only the first element (after an optional BOM,
+    // whitespace, XML declaration, comments, or DOCTYPE) may establish it.
+    // Searching anywhere in the first 4KB falsely matched "<svg" embedded in
+    // PNG metadata or other binary payloads.
     const size_t limit = (n < 4096) ? n : 4096;
-    for (size_t i = 0; i + 4 <= limit; ++i) {
-        if (head[i] == '<' && (head[i + 1] | 0x20) == 's' && (head[i + 2] | 0x20) == 'v' &&
-            (head[i + 3] | 0x20) == 'g') {
+    auto isSpace = [](uint8_t c) {
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+    };
+    auto sameChar = [](uint8_t c, char lower) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<uint8_t>(c + ('a' - 'A'));
+        return c == static_cast<uint8_t>(lower);
+    };
+    auto startsWith = [&](size_t at, const char* text, size_t len) {
+        if (at + len > limit) return false;
+        for (size_t k = 0; k < len; ++k) {
+            if (!sameChar(head[at + k], text[k])) return false;
+        }
+        return true;
+    };
+    size_t i = 0;
+    if (limit >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) i = 3;
+    auto skipSpace = [&] {
+        while (i < limit && isSpace(head[i])) ++i;
+    };
+    skipSpace();
+    while (i < limit) {
+        if (head[i] != '<') return 0;
+        if (i + 1 < limit && head[i + 1] == '?') {
+            size_t j = i + 2;
+            while (j + 1 < limit && !(head[j] == '?' && head[j + 1] == '>')) ++j;
+            if (j + 1 >= limit) return 0;
+            i = j + 2;
+            skipSpace();
+            continue;
+        }
+        if (i + 3 < limit && head[i + 1] == '!' && head[i + 2] == '-' && head[i + 3] == '-') {
+            size_t j = i + 4;
+            while (j + 2 < limit && !(head[j] == '-' && head[j + 1] == '-' && head[j + 2] == '>')) ++j;
+            if (j + 2 >= limit) return 0;
+            i = j + 3;
+            skipSpace();
+            continue;
+        }
+        if (startsWith(i, "<!doctype", 9)) {
+            size_t j = i + 9;
+            while (j < limit && head[j] != '>') ++j;
+            if (j >= limit) return 0;
+            i = j + 1;
+            skipSpace();
+            continue;
+        }
+        if (i + 1 < limit && head[i + 1] == '!') return 0;
+        size_t j = i + 1;
+        if (j < limit && head[j] == '/') return 0;
+        const size_t nameStart = j;
+        while (j < limit) {
+            const uint8_t c = head[j];
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                (c >= '0' && c <= '9') || c == '_' || c == ':' || c == '-' || c == '.') ++j;
+            else break;
+        }
+        if (j == nameStart) return 0;
+        size_t local = nameStart;
+        for (size_t k = nameStart; k < j; ++k) {
+            if (head[k] == ':') local = k + 1;
+        }
+        if (j - local == 3 && sameChar(head[local], 's') &&
+            sameChar(head[local + 1], 'v') && sameChar(head[local + 2], 'g')) {
             return 90;
         }
+        return 0;
     }
     return 0;
 }

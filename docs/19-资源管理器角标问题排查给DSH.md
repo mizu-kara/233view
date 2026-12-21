@@ -109,3 +109,11 @@
   - `register-thumb.ps1 -ClearThumbnailCache` 改为复用同一脚本；便携版状态 marker 改为 `Migration=package-icon-badge-v2`，旧的 2.1.3 便携用户也会触发一次刷新。
 - 实机验证：从 2.1.3 状态（移除 v2 标记）用最终 2.1.4 setup `/SILENT` 升级，日志显示 `clear-thumb-cache.ps1` exit 0；Explorer PID `62788 → 30436`，`thumbcache/iconcache` 文件全部重建；本地与 HKCU 均为 v2 marker；版本 2.1.4、ARP 2.1.4、任务 Ready。最终真实 Shell 回归：Notepad `txtfile.targetsize-48.png` 的 96/256 档角标像素为 0，普通 `barbara.png` 为 738/3251。随后再运行同版本修复安装，未出现 clear-thumb-cache 的 Run 项，Explorer PID 保持不变，v2 marker 存在。
 - 调试中发现 Explorer 被结束后 Windows 会自动拉起新进程，最初脚本因等待 “无 explorer 进程” 而失败；已改为在删除被锁缓存文件时再次结束自动拉起的 Explorer 并重试，实测一次通过。
+
+### 2026-12-21：2.1.5 格式判定改为后缀优先
+
+- 用户反馈部分 `.png` 图片被识别成 SVG。定位到 SVG 插件探针在文件前 4KB 任意位置查找 `<svg`，PNG 的 XMP/tEXt 等元数据中出现该字符串就会误命中；`PickForPath` 还保留“SVG 探针可以覆盖任意已知后缀”的特判，看图器则直接调用 `PickFor(head)` 忽略了文件名。
+- 2.1.5 调整：`PickForPath` 有后缀时完全按后缀路由，原生位图后缀直接交 WIC/Qt，插件后缀按插件声明匹配；无后缀才走内容嗅探。`PickFor` 对 PNG/JPEG/GIF/BMP/TIFF/WebP/HEIC/AVIF/JXR/DDS 等原生魔数先返回 nullptr。看图器 `LoadViaPlugin` 改用 `PickForPath`；缩略图角标优先使用文件名后缀，匿名流无文件名才用魔数。SVG 探针收紧为仅接受 XML 开头后的根元素 `<svg`（允许 BOM、XML 声明、注释、DOCTYPE）。
+- 回归：构造 IHDR 后带 `<svg` tEXt 块的合法 1296×899 PNG。路由测试通过：PNG 魔数无路径流/`<svg` 元数据 PNG/`.png` 后缀均不选 SVG；`.svg`、`.psd` 后缀选中对应插件；无后缀 SVG 仍被正确嗅探。看图器加载测试返回 `ok=1 size=256x177 format=PNG`。
+- 缩略图对比：旧 2.1.4 DLL 对同一文件 96 档输出 689 个 SVG 角标主色像素、0 个 PNG 角标像素；新 2.1.5 DLL 输出 738 个 PNG 角标主色像素、0 个 SVG 角标像素。
+- 边界：后缀优先意味着真实内容与后缀冲突的文件（例如实际是 SVG 文本但命名为 `.png`）不再被自动纠错，按用户显式选择的格式处理；这与“角标和路由以文件名后缀为准”的策略一致。

@@ -82,12 +82,14 @@ bool LoadViaPlugin(const QString& path, int pageIndex, QImage& image, ImageMeta&
 
     EnsureDecoders();
 
-    const v233_decoder_v1* decoder = v233::plugin::PickFor(head.data(), head.size());
+    const std::wstring widePath = path.toStdWString();
+    const v233_decoder_v1* decoder =
+        v233::plugin::PickForPath(widePath.c_str(), head.data(), head.size());
     if (!decoder) return false;  // 没插件认领 → 交给 Qt
     handled = true;
 
     v233::plugin::InvokeContext ctx;
-    ctx.path = path.toStdWString();
+    ctx.path = widePath;
     ctx.appDir = ExeDirectory().toStdWString();
     ctx.head = head.data();
     ctx.headSize = head.size();

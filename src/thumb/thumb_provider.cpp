@@ -567,11 +567,13 @@ public:
 return E_NOTIMPL;
         }
 
-        // 解码格式比扩展名更可靠；例如内容为 SVG、后缀误写为 .png。
+        // The filename suffix is the user-visible format and is authoritative
+        // whenever Shell provides a name. Pathless streams fall back to the
+        // decoder-reported format.
         const char* format = result.format;
         const std::string decoded = format ? format : "";
-        const std::string_view label = decoded.empty() ? std::string_view(extLabel)
-                                                       : std::string_view(decoded);
+        const std::string_view label = !extLabel.empty() ? std::string_view(extLabel)
+                                                         : std::string_view(decoded);
         const std::string stableLabel(label);
 
         // 统一出口：方形画布 + 等比居中 + 右下角角标
@@ -684,10 +686,10 @@ private:
         v233::Bitmap32 bmp;
         if (!v233::DecodeToBgra(data.data(), data.size(), cx, 0, bmp)) return false;
 
-        // 依据完整输入数据识别真实格式；防止 SVG 内容使用 .png 后缀时
-        // 获得错误的 PNG 角标。若头部嗅探未命中再回退到扩展名。
-        std::string label = SniffLabel(data.data(), data.size());
-        if (label.empty()) label = ExtensionLabel();
+        // Prefer the filename suffix for the badge. Only anonymous/pathless
+        // streams without a name use magic-byte sniffing.
+        std::string label = ExtensionLabel();
+        if (label.empty()) label = SniffLabel(data.data(), data.size());
         const auto packageIndex = PackageLogoIndex();
         const bool indexedPackageLogo = label == "PNG" && data.size() <= (1u << 20) &&
             v233::thumb::MatchesPackageLogo(data, *packageIndex);

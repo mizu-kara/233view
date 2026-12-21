@@ -161,8 +161,11 @@ bool ExtensionDeclared(const char* list, const char* ext) {
 // 从路径里取小写扩展名（非 ASCII 直接放弃，交给 head 嗅探）
 bool LowerExtOf(const wchar_t* path, char* out, size_t outCap) {
     if (!path || !out || outCap < 2) return false;
+    const wchar_t* slash = wcsrchr(path, L'\\');
+    const wchar_t* forward = wcsrchr(path, L'/');
+    if (!slash || (forward && forward > slash)) slash = forward;
     const wchar_t* dot = wcsrchr(path, L'.');
-    if (!dot || !dot[1]) return false;
+    if (!dot || !dot[1] || (slash && dot < slash)) return false;
     size_t k = 0;
     for (const wchar_t* c = dot + 1; *c && k + 1 < outCap; ++c) {
         if (*c > 127) return false;
@@ -172,8 +175,46 @@ bool LowerExtOf(const wchar_t* path, char* out, size_t outCap) {
     return k > 0;
 }
 
+namespace {
+bool IsNativeBitmapExtension(const char* ext) {
+    static const char* const kNative[] = {
+        "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "ico",
+        "heic", "heif", "avif", "jxr", "wdp", "dds"
+    };
+    for (const char* one : kNative) {
+        if (_stricmp(ext, one) == 0) return true;
+    }
+    return false;
+}
+
+bool HasNativeBitmapSignature(const uint8_t* d, size_t n) {
+    if (!d) return false;
+    auto eq = [&](size_t off, const char* sig, size_t len) {
+        return n >= off + len && std::memcmp(d + off, sig, len) == 0;
+    };
+    if (eq(0, "\x89PNG\r\n\x1a\n", 8)) return true;
+    if (eq(0, "\xFF\xD8\xFF", 3)) return true;
+    if (eq(0, "GIF87a", 6) || eq(0, "GIF89a", 6)) return true;
+    if (n >= 2 && d[0] == 'B' && d[1] == 'M') return true;
+    if (eq(0, "II*\x00", 4) || eq(0, "MM\x00*", 4) ||
+        eq(0, "II\xBC\x01", 4) || eq(0, "MM\x00\xBC", 4) || eq(0, "DDS ", 4)) return true;
+    if (n >= 12 && eq(0, "RIFF", 4) && eq(8, "WEBP", 4)) return true;
+    if (n >= 12 && eq(4, "ftyp", 4)) {
+        const char* brand = reinterpret_cast<const char*>(d + 8);
+        if (_strnicmp(brand, "avif", 4) == 0 || _strnicmp(brand, "avis", 4) == 0 ||
+            _strnicmp(brand, "heic", 4) == 0 || _strnicmp(brand, "heix", 4) == 0 ||
+            _strnicmp(brand, "hevc", 4) == 0 || _strnicmp(brand, "hevx", 4) == 0 ||
+            _strnicmp(brand, "mif1", 4) == 0 || _strnicmp(brand, "msf1", 4) == 0) return true;
+    }
+    return false;
+}
+}  // namespace
+
 const v233_decoder_v1* PickFor(const uint8_t* head, size_t n) {
     if (!head || n == 0) return nullptr;
+    // Native bitmap magic wins before any extensionless plugin probe. This
+    // prevents text found inside PNG metadata from being mistaken for SVG.
+    if (HasNativeBitmapSignature(head, n)) return nullptr;
     const v233_decoder_v1* best = nullptr;
     int32_t bestScore = 0;
     std::vector<const v233_decoder_v1*> decoders;
@@ -204,27 +245,18 @@ const v233_decoder_v1* PickForPath(const wchar_t* path, const uint8_t* head, siz
     if (path && *path) {
         char ext[16] = {0};
         if (LowerExtOf(path, ext, sizeof(ext))) {
-            const v233_decoder_v1* extensionDecoder = nullptr;
+            // The filename suffix is authoritative whenever it is present.
+            // Common bitmaps go straight to the native WIC/Qt path; plugin
+            // formats are routed only by their declared extension. Content
+            // sniffing is reserved for names with no extension at all.
+            if (IsNativeBitmapExtension(ext)) return nullptr;
             {
                 std::lock_guard<std::mutex> lock(g_lock);
                 for (const auto& d : g_decoders) {
-                    if (ExtensionDeclared(d.api->extensions, ext)) {
-                        extensionDecoder = d.api;
-                        break;
-                    }
+                    if (ExtensionDeclared(d.api->extensions, ext)) return d.api;
                 }
             }
-            const v233_decoder_v1* contentDecoder = PickFor(head, n);
-            // Probe evidence overrides a misleading extension only when the
-            // selected decoder claims the actual extension, or recognizes SVG
-            // content whose file has a mismatched extension. This preserves
-            // decoder plugins with weak/empty probes (OBJ/STL) otherwise.
-            if (contentDecoder && ExtensionDeclared(contentDecoder->extensions, ext))
-                return contentDecoder;
-            if (contentDecoder && ExtensionDeclared(contentDecoder->extensions, "svg"))
-                return contentDecoder;
-            if (extensionDecoder) return extensionDecoder;
-            return contentDecoder;
+            return nullptr;
         }
     }
     return PickFor(head, n);
