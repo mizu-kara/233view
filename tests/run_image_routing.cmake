@@ -1,0 +1,7 @@
+get_filename_component(test_dir "${APP}" DIRECTORY)
+file(COPY "${BIN}/233View.Thumb.dll" "${BIN}/233Render.exe" DESTINATION "${test_dir}")
+foreach(plugin svg scene3d pdf psd)
+    file(COPY "${DECODERS}/v233_decoder_${plugin}.dll" DESTINATION "${test_dir}/decoders")
+endforeach()
+set(ENV{PATH} "${QT_BIN};$ENV{PATH}")
+execute_process(COMMAND "${APP}" COMMAND_ERROR_IS_FATAL ANY)

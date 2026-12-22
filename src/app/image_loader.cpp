@@ -74,12 +74,14 @@ void FillMeta(const v233_result& r, ImageMeta& meta) {
 }
 
 bool LoadViaPlugin(const QString& path, int pageIndex, QImage& image, ImageMeta& meta,
-                   QString& error, bool& handled, uint32_t targetLongest) {
+                   QString& error, bool& handled, QString& nativeFormat, uint32_t targetLongest) {
     handled = false;
 
     std::vector<uint8_t> head;
     if (!PeekFile(path, 64 * 1024, head)) return false;
 
+    nativeFormat = QString::fromLatin1(v233::plugin::NativeBitmapFormat(head.data(), head.size()));
+    if (!nativeFormat.isEmpty()) return false;
     EnsureDecoders();
 
     const std::wstring widePath = path.toStdWString();
@@ -105,6 +107,16 @@ bool LoadViaPlugin(const QString& path, int pageIndex, QImage& image, ImageMeta&
     // 只看头部不够时，把完整数据再给一次
     if (result.status == V233_ERR_NEED_MORE) {
         v233::plugin::Release(result);
+        // 仅在数据确实增加时重试。与 Shell 端采用相同的整文件读取上限。
+        constexpr uint64_t limit = 192ull << 20;
+        if (ctx.fileSize <= ctx.headSize || ctx.fileSize > limit ||
+            !PeekFile(path, static_cast<size_t>(ctx.fileSize), head) ||
+            head.size() != ctx.fileSize) {
+            error = QStringLiteral("无法提供解码器所需的完整文件数据");
+            return false;
+        }
+        ctx.head = head.data();
+        ctx.headSize = head.size();
         result = v233::plugin::Invoke(decoder, ctx);
     }
 
@@ -143,7 +155,8 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
     }
 
     bool handled = false;
-    const bool ok = LoadViaPlugin(path, pageIndex, image, meta, error, handled, targetLongest);
+    QString nativeFormat;
+    const bool ok = LoadViaPlugin(path, pageIndex, image, meta, error, handled, nativeFormat, targetLongest);
     if (handled) {
         meta.loadMs = timer.elapsed();
         return ok;
@@ -151,6 +164,7 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
 
     // 插件没人认领：Qt 自带的位图格式
     QImageReader reader(path);
+    if (!nativeFormat.isEmpty()) reader.setDecideFormatFromContent(true);
     reader.setAutoTransform(true);
     const QSize size = reader.size();
     if (targetLongest > 0 && size.isValid() &&
@@ -174,12 +188,13 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
     // ICO 是一个"多尺寸容器"：reader 默认读第 1 帧，而 .ico 里第 1 帧几乎总是
     // 最小的 16×16（Windows 按尺寸升序存）。选面积最大的那帧，否则打开图标
     // 只能看到一粒芝麻。
-    const QString suffix = QFileInfo(path).suffix().toLower();
+    const QString suffix = nativeFormat.isEmpty() ? QFileInfo(path).suffix().toLower() : nativeFormat.toLower();
     if (suffix == QStringLiteral("ico") && reader.imageCount() > 1) {
         int best = 0;
         qint64 bestArea = -1;
         for (int i = 0; i < reader.imageCount(); ++i) {
             QImageReader probe(path);
+            probe.setDecideFormatFromContent(!nativeFormat.isEmpty());
             if (!probe.jumpToImage(i)) continue;
             const QSize s = probe.size();
             const qint64 area = qint64(s.width()) * s.height();
@@ -198,11 +213,8 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
         reader.jumpToImage(qBound(0, pageIndex, reader.imageCount() - 1));
     }
 
-    if (!reader.canRead()) {
-        error = QStringLiteral("不支持的格式：%1").arg(reader.errorString());
-        return false;
-    }
-    image = reader.read();
+    const bool readable = reader.canRead();
+    if (readable) image = reader.read();
     if (image.isNull()) {
         // Qt 的 imageformats 插件对某些 TIFF 变体（JPEG-in-TIFF、罕见位深、
         // 部分 CMYK）会拒绝。WIC 是系统级解码器，覆盖面更广——兜底一次，
@@ -214,7 +226,7 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
                 const qint64 n = f.size();
                 if (n > 0 && n <= (192LL << 20)) {
                     raw.resize(size_t(n));
-                    f.read(reinterpret_cast<char*>(raw.data()), n);
+                    if (f.read(reinterpret_cast<char*>(raw.data()), n) != n) raw.clear();
                 }
             }
         }
@@ -229,13 +241,14 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
         }
     }
     if (image.isNull()) {
-        error = QStringLiteral("读取失败：%1").arg(reader.errorString());
+        error = (readable ? QStringLiteral("读取失败：%1") : QStringLiteral("不支持的格式：%1"))
+                    .arg(reader.errorString());
         return false;
     }
 
     meta.formatName = QString::fromLatin1(reader.format()).toUpper();
     if (meta.formatName.isEmpty()) {
-        meta.formatName = QFileInfo(path).suffix().toUpper();
+        meta.formatName = nativeFormat.isEmpty() ? QFileInfo(path).suffix().toUpper() : nativeFormat;
     }
     // ICO 的多个"帧"其实是同一图像的不同尺寸，不是页——按 1 页处理，
     // 否则界面会显示"1/6 页"让人以为能翻页

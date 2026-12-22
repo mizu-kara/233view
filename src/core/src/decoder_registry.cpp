@@ -187,35 +187,42 @@ bool IsNativeBitmapExtension(const char* ext) {
     return false;
 }
 
-bool HasNativeBitmapSignature(const uint8_t* d, size_t n) {
-    if (!d) return false;
+}  // namespace
+
+const char* NativeBitmapFormat(const uint8_t* d, size_t n) {
+    if (!d) return "";
     auto eq = [&](size_t off, const char* sig, size_t len) {
         return n >= off + len && std::memcmp(d + off, sig, len) == 0;
     };
-    if (eq(0, "\x89PNG\r\n\x1a\n", 8)) return true;
-    if (eq(0, "\xFF\xD8\xFF", 3)) return true;
-    if (eq(0, "GIF87a", 6) || eq(0, "GIF89a", 6)) return true;
-    if (n >= 2 && d[0] == 'B' && d[1] == 'M') return true;
-    if (n >= 4 && d[0] == 0 && d[1] == 0 && (d[2] == 1 || d[2] == 2) && d[3] == 0) return true;
-    if (eq(0, "II*\x00", 4) || eq(0, "MM\x00*", 4) ||
-        eq(0, "II\xBC\x01", 4) || eq(0, "MM\x00\xBC", 4) || eq(0, "DDS ", 4)) return true;
-    if (n >= 12 && eq(0, "RIFF", 4) && eq(8, "WEBP", 4)) return true;
+    if (eq(0, "\x89PNG\r\n\x1a\n", 8)) return "PNG";
+    if (eq(0, "\xFF\xD8\xFF", 3)) return "JPG";
+    if (eq(0, "GIF87a", 6) || eq(0, "GIF89a", 6)) return "GIF";
+    if (eq(0, "BM", 2)) return "BMP";
+    if (n >= 4 && !d[0] && !d[1] && (d[2] == 1 || d[2] == 2) && !d[3]) return "ICO";
+    if (eq(0, "II*\x00", 4) || eq(0, "MM\x00*", 4)) return "TIFF";
+    if (eq(0, "II\xBC\x01", 4) || eq(0, "MM\x00\xBC", 4)) return "JXR";
+    if (eq(0, "DDS ", 4)) return "DDS";
+    if (eq(0, "RIFF", 4) && eq(8, "WEBP", 4)) return "WEBP";
     if (n >= 12 && eq(4, "ftyp", 4)) {
-        const char* brand = reinterpret_cast<const char*>(d + 8);
-        if (_strnicmp(brand, "avif", 4) == 0 || _strnicmp(brand, "avis", 4) == 0 ||
-            _strnicmp(brand, "heic", 4) == 0 || _strnicmp(brand, "heix", 4) == 0 ||
-            _strnicmp(brand, "hevc", 4) == 0 || _strnicmp(brand, "hevx", 4) == 0 ||
-            _strnicmp(brand, "mif1", 4) == 0 || _strnicmp(brand, "msf1", 4) == 0) return true;
+        auto brand = [&](const char* value) {
+            return _strnicmp(reinterpret_cast<const char*>(d + 8), value, 4) == 0;
+        };
+        if (brand("avif") || brand("avis")) return "AVIF";
+        if (brand("heic") || brand("heix") || brand("hevc") || brand("hevx") ||
+            brand("mif1") || brand("msf1")) return "HEIC";
     }
-    return false;
+    return "";
 }
-}  // namespace
 
 const v233_decoder_v1* PickFor(const uint8_t* head, size_t n) {
-    if (!head || n == 0) return nullptr;
-    // Native bitmap magic wins before any extensionless plugin probe. This
-    // prevents text found inside PNG metadata from being mistaken for SVG.
-    if (HasNativeBitmapSignature(head, n)) return nullptr;
+    return PickForPath(nullptr, head, n);
+}
+
+const v233_decoder_v1* PickForPath(const wchar_t* path, const uint8_t* head, size_t n) {
+    // 已确认的位图必须终止选择，不能再由错误后缀命中插件。
+    if (*NativeBitmapFormat(head, n)) return nullptr;
+    char ext[16] = {};
+    const bool named = LowerExtOf(path, ext, sizeof(ext));
     const v233_decoder_v1* best = nullptr;
     int32_t bestScore = 0;
     std::vector<const v233_decoder_v1*> decoders;
@@ -227,33 +234,20 @@ const v233_decoder_v1* PickFor(const uint8_t* head, size_t n) {
         }
     }
     for (const auto* decoder : decoders) {
+        if (!head || !n) break;
         const int32_t score = ProbeSafely(decoder, head, n);
         if (score > bestScore) {
             bestScore = score;
             best = decoder;
         }
     }
-    return best;
-}
-
-// Decoder selection for opening is content-first so a file never becomes
-// unopenable just because its badge label is tied to the suffix. Native bitmap
-// magic bypasses plugin probes; otherwise strong content probes may correct a
-// misleading suffix. Extension is only the fallback for weak-probe formats
-// such as OBJ/STL. The thumbnail badge is chosen separately by the filename.
-const v233_decoder_v1* PickForPath(const wchar_t* path, const uint8_t* head, size_t n) {
-    const v233_decoder_v1* contentDecoder = PickFor(head, n);
-    if (contentDecoder) return contentDecoder;
-    if (path && *path) {
-        char ext[16] = {0};
-        if (LowerExtOf(path, ext, sizeof(ext)) && !IsNativeBitmapExtension(ext)) {
-            std::lock_guard<std::mutex> lock(g_lock);
-            for (const auto& d : g_decoders) {
-                if (ExtensionDeclared(d.api->extensions, ext)) return d.api;
-            }
-        }
+    // 低分文本特征（如 OBJ 的 v 行）不能覆盖明确的图片后缀。
+    if (!named || bestScore >= 50) return best;
+    if (IsNativeBitmapExtension(ext)) return nullptr;
+    for (const auto* decoder : decoders) {
+        if (ExtensionDeclared(decoder->extensions, ext)) return decoder;
     }
-    return nullptr;
+    return best;
 }
 
 std::wstring AllExtensions() {

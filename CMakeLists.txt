@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(233View VERSION 2.1.6 LANGUAGES C CXX)
+project(233View VERSION 2.1.7 LANGUAGES C CXX)
 
 include(CTest)
 
@@ -270,6 +270,29 @@ if(V233_BUILD_APP)
         add_executable(233Render WIN32 src/tools/render_helper.cpp)
         set_target_properties(233Render PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
         target_link_libraries(233Render PRIVATE Qt6::Gui ole32 oleaut32)
+
+        if(BUILD_TESTING AND WIN32)
+            # Keep the synthetic decoder out of the shipping decoders directory.
+            set(test_dir "${CMAKE_BINARY_DIR}/routing-test")
+            add_library(retry_decoder SHARED tests/retry_decoder.cpp)
+            target_link_libraries(retry_decoder PRIVATE v233_decoder_api)
+            set_target_properties(retry_decoder PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${test_dir}/decoders")
+            add_executable(image_routing_test tests/image_routing.cpp src/app/image_loader.cpp)
+            set_target_properties(image_routing_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${test_dir}")
+            target_include_directories(image_routing_test PRIVATE src/app)
+            target_link_libraries(image_routing_test PRIVATE v233_core Qt6::Gui)
+            foreach(dependency 233ViewThumb 233Render v233_decoder_svg v233_decoder_scene3d
+                               v233_decoder_pdf v233_decoder_psd)
+                add_dependencies(image_routing_test ${dependency})
+            endforeach()
+            add_dependencies(image_routing_test retry_decoder)
+            add_test(NAME image_routing COMMAND ${CMAKE_COMMAND}
+                "-DAPP=$<TARGET_FILE:image_routing_test>"
+                "-DQT_BIN=$<TARGET_FILE_DIR:Qt6::Core>"
+                "-DBIN=$<TARGET_FILE_DIR:233ViewThumb>"
+                "-DDECODERS=$<TARGET_FILE_DIR:v233_decoder_svg>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_image_routing.cmake")
+        endif()
 
         # ---------------------------------------------------- MCP 只读服务 (V1.1)
         # 独立进程：AI 客户端 spawn 它，stdio 一行一条 JSON-RPC。

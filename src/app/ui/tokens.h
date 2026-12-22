@@ -189,11 +189,11 @@ inline constexpr int font_size_h2 = 16;
 
 // Thumbnail badge geometry (see docs/04-roadmap.md section 8).
 namespace badge {
-inline constexpr double sizeRatio    = 0.25;
+inline constexpr double sizeRatio    = 0.20;
 inline constexpr double cornerRatio  = 0.22;
 inline constexpr double paddingRatio = 0.18;
 inline constexpr double fontRatio    = 0.52;
-inline constexpr int    sizeMin      = 16;
+inline constexpr int    sizeMin      = 14;
 inline constexpr int    sizeMax      = 48;
 inline constexpr double outerStrokeRatio = 0.05;
 inline constexpr uint32_t outerStrokeColor = 0xFFFFFFFFu;

@@ -171,7 +171,7 @@ bool IsNoBadgeFormat(const char* format) {
 }
 
 // 角标高度只由「请求档位」决定，同一档位下所有宽高比、所有格式完全一致。
-// 48→16 / 96→24 / 128→32 / 256→40 / 384→48。
+// 以实际绘制区域的短边限制角标，避免小图和窄图被大面积遮挡。
 int BadgeHeightForSlot(uint32_t cx) {
     using namespace v233::ui::badge;
     const int h = static_cast<int>(std::lround(static_cast<double>(cx) * sizeRatio));
@@ -181,7 +181,8 @@ int BadgeHeightForSlot(uint32_t cx) {
 // 在已经铺好原图的方形画布上画角标。
 // 长标签（TIFF/HEIC/WEBP/AVIF）按文字宽度加宽成胶囊，而不是把字号压到看不清；
 // 放不下就整块隐藏，绝不裁切。
-bool DrawBadge(Gdiplus::Graphics& g, int canvasW, int canvasH, const char* format, uint32_t cx) {
+bool DrawBadge(Gdiplus::Graphics& g, int ox, int oy, int canvasW, int canvasH, const char* format) {
+    const auto cx = static_cast<uint32_t>(std::min(canvasW, canvasH));
     if (cx < 40) return false;  // 小图标不画
     if (!format || !*format || IsNoBadgeFormat(format)) return false;
     const auto* style = BadgeStyle(format);
@@ -230,8 +231,8 @@ bool DrawBadge(Gdiplus::Graphics& g, int canvasW, int canvasH, const char* forma
 
     const int tileW = bodyW + strokeW * 2;
     const int tileH = bodyH + strokeW * 2;
-    const int x = canvasW - margin - tileW;
-    const int y = canvasH - margin - tileH;
+    const int x = ox + canvasW - margin - tileW;
+    const int y = oy + canvasH - margin - tileH;
     if (x < 0 || y < 0) return false;
 
     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
@@ -298,18 +299,21 @@ HBITMAP BgraToHBitmap(const uint8_t* bgra, uint32_t w, uint32_t h, uint32_t stri
 }
 
 // 三条成功路径共用的最终合成：
-//   - 透明方形画布（边长 = 请求档位 cx，上限 1024），Explorer 不再需要二次缩放
+//   - 透明方形画布（不超过请求档位、实际图像长边和 1024px）
 //   - 原图等比居中，**只缩小不放大**（小图按原生像素显示，不糊）；
 //     仅「大图解码失败后降档重试」这一条路径允许放大回请求档位，
 //     否则它在同档位里会显得比邻居小一圈。
-//   - 右下角画角标，尺寸只跟档位走
+//   - 角标贴合实际绘制区域的右下角
 HBITMAP FinalizeThumbnail(const uint8_t* bgra, uint32_t w, uint32_t h, uint32_t stride,
                           const char* format, UINT cx, bool allowUpscale = false) {
     if (!bgra || w == 0 || h == 0 || stride < w * 4 || cx == 0) return nullptr;
     EnsureGdiplus();
     if (!g_gdiplusReady) return BgraToHBitmap(bgra, w, h, stride);  // 极端降级：不画角标
 
-    const uint32_t side = (std::min)(static_cast<uint32_t>(cx), 1024u);
+    // Explorer 会用较大档缓存生成列表视图。小图外包一圈透明像素会让
+    // 100px 图在 768px 缓存缩到 96px 后只剩 12px。返回实际所需的边长。
+    const uint32_t slot = std::min(static_cast<uint32_t>(cx), 1024u);
+    const uint32_t side = allowUpscale ? slot : std::min(slot, std::max(w, h));
     if (side == 0) return nullptr;
 
     // 解码器约定：32bpp 预乘 alpha（PBGRA）
@@ -340,7 +344,7 @@ HBITMAP FinalizeThumbnail(const uint8_t* bgra, uint32_t w, uint32_t h, uint32_t 
         g.DrawImage(&src, ox, oy, dw, dh);
     }
 
-    DrawBadge(g, static_cast<int>(side), static_cast<int>(side), format, side);
+    DrawBadge(g, ox, oy, dw, dh, format);
     g.Flush(Gdiplus::FlushIntentionSync);
 
     Gdiplus::Rect lockRect(0, 0, static_cast<INT>(side), static_cast<INT>(side));
@@ -446,6 +450,8 @@ public:
             if (SUCCEEDED(status)) {
                 fileSize_ = static_cast<uint64_t>(stat.cbSize.QuadPart);
                 try {
+                    // 仅有文件名时可用于标签，不能当作当前目录下的文件打开。
+                    if (stat.pwcsName) streamName_ = stat.pwcsName;
                     if (stat.pwcsName && *stat.pwcsName &&
                         (wcschr(stat.pwcsName, L'\\') || wcschr(stat.pwcsName, L'/')))
                         path_ = stat.pwcsName;
@@ -476,10 +482,8 @@ public:
 
         if (!loaded_ || head_.empty()) return E_NOTIMPL;
 
-        EnsureDecoders();
-
-        // 用路径优先选取：OBJ 是纯文本、二进制 STL 的头是导出器名字，
-        // 只靠 head 嗅探认不出来（实测 test.obj / test.stl 会落到 WIC 并失败）。
+        // 原生位图不需要初始化插件，匿名流与文件使用相同的格式探测。
+        if (!*v233::plugin::NativeBitmapFormat(head_.data(), head_.size())) EnsureDecoders();
         const v233_decoder_v1* decoder = v233::plugin::PickForPath(
             path_.empty() ? nullptr : path_.c_str(), head_.data(), head_.size());
         if (!decoder) {
@@ -510,12 +514,15 @@ public:
         ctx.page = -1;
         ctx.targetLongest = cx;
 
+        bool allowUpscale = false;
         v233_result result = v233::plugin::Invoke(decoder, ctx);
 
         // 插件说数据不够 → 先试着把整个文件给它
         if (result.status == V233_ERR_NEED_MORE) {
             v233::plugin::Release(result);
-            if (LoadWholeFile(head_)) {
+            std::vector<uint8_t> whole;
+            if (LoadWholeFile(whole) && whole.size() > head_.size()) {
+                head_.swap(whole);
                 ctx.head = head_.data();
                 ctx.headSize = head_.size();
                 result = v233::plugin::Invoke(decoder, ctx);
@@ -539,42 +546,18 @@ public:
         if (result.status != V233_OK || !result.image.pixels) {
             v233::plugin::Release(result);
 
-            // 兜底：降一档再试一次。
-            // 超高 DPI 下资源管理器会要 384 甚至更大，个别文件在那个尺寸上
-            // 解码失败或超时，结果就是"这个文件没预览"。宁可给一张小一点的图
-            // 让系统放大，也好过退回图标。
-            if (cx > 256) {
-                v233::plugin::InvokeContext retry = ctx;
-                retry.targetLongest = 256;
-                v233_result again = v233::plugin::Invoke(decoder, retry);
-                if (again.status == V233_OK && again.image.pixels) {
-                    HBITMAP hbmpSmall = indexedPackageLogo
-                        ? CenterBgraToHBitmap(again.image.pixels, again.image.width,
-                                              again.image.height, again.image.stride, cx)
-                        : FinalizeThumbnail(
-                            again.image.pixels, again.image.width, again.image.height,
-                            again.image.stride, again.format, cx, /*allowUpscale=*/true);
-                    v233::plugin::Release(again);
-                    if (hbmpSmall) {
-                        *phbmp = hbmpSmall;
-                        *alphaType = WTSAT_ARGB;
-                        return S_OK;
-                    }
-                } else {
-                    v233::plugin::Release(again);
-                }
+            // 降档仅改变渲染尺寸，标签和应用图标豁免始终走同一出口。
+            if (cx <= 256) return E_NOTIMPL;
+            ctx.targetLongest = 256;
+            result = v233::plugin::Invoke(decoder, ctx);
+            if (result.status != V233_OK || !result.image.pixels) {
+                v233::plugin::Release(result);
+                return E_NOTIMPL;
             }
-return E_NOTIMPL;
+            allowUpscale = true;
         }
 
-        // The filename suffix is the user-visible format and is authoritative
-        // whenever Shell provides a name. Pathless streams fall back to the
-        // decoder-reported format.
-        const char* format = result.format;
-        const std::string decoded = format ? format : "";
-        const std::string_view label = !extLabel.empty() ? std::string_view(extLabel)
-                                                         : std::string_view(decoded);
-        const std::string stableLabel(label);
+        const char* label = extLabel.empty() ? result.format : extLabel.c_str();
 
         // 统一出口：方形画布 + 等比居中 + 右下角角标
         HBITMAP hbmp = indexedPackageLogo
@@ -582,7 +565,7 @@ return E_NOTIMPL;
                                   result.image.height, result.image.stride, cx)
             : FinalizeThumbnail(result.image.pixels, result.image.width,
                                 result.image.height, result.image.stride,
-                                stableLabel.empty() ? nullptr : stableLabel.c_str(), cx);
+                                label, cx, allowUpscale);
         v233::plugin::Release(result);
         if (!hbmp) return E_NOTIMPL;
 
@@ -594,12 +577,13 @@ return E_NOTIMPL;
 private:
     // 从扩展名推角标文字：jpeg→JPG、tif→TIFF、heif→HEIC
     std::string ExtensionLabel() const {
-        if (path_.empty()) return std::string();
-        const size_t dot = path_.find_last_of(L'.');
+        const auto& name = path_.empty() ? streamName_ : path_;
+        if (name.empty()) return std::string();
+        const size_t dot = name.find_last_of(L'.');
         if (dot == std::wstring::npos) return std::string();
-        const size_t slash = path_.find_last_of(L"\\/");
+        const size_t slash = name.find_last_of(L"\\/");
         if (slash != std::wstring::npos && dot < slash) return std::string();
-        std::wstring ext = path_.substr(dot + 1);
+        std::wstring ext = name.substr(dot + 1);
         for (auto& ch : ext) ch = static_cast<wchar_t>(towupper(ch));
         std::string s;
         s.reserve(ext.size());
@@ -612,42 +596,6 @@ private:
         if (s == "HEIF") s = "HEIC";
         if (s == "WDP") s = "JXR";   // WDP 与 JXR 是同一种格式的两种扩展名
         return s;
-    }
-
-    // 走 IStream 时没有路径、拿不到扩展名，只能靠文件头判断格式。
-    // 位图格式的魔数都很短，几行就够。
-    static std::string SniffLabel(const uint8_t* d, size_t n) {
-        auto eq = [&](size_t off, const char* sig, size_t len) {
-            return n >= off + len && std::memcmp(d + off, sig, len) == 0;
-        };
-        if (eq(0, "\x89PNG", 4)) return "PNG";
-        if (eq(0, "\xFF\xD8\xFF", 3)) return "JPG";
-        if (eq(0, "GIF8", 4)) return "GIF";
-        if (eq(0, "BM", 2)) return "BMP";
-        if (eq(0, "II\x2A\x00", 4) || eq(0, "MM\x00\x2A", 4)) return "TIFF";
-        if (eq(0, "DDS ", 4)) return "DDS";
-        if (eq(0, "II\xBC\x01", 4) || eq(0, "MM\x00\xBC", 4)) return "JXR";
-        // SVG can start with an XML declaration, BOM, comments, or whitespace;
-        // inspect a bounded textual prefix instead of requiring byte zero.
-        if (n >= 4) {
-            size_t pos = 0;
-            if (n >= 3 && d[0] == 0xEF && d[1] == 0xBB && d[2] == 0xBF) pos = 3;
-            while (pos < n && pos < 4096 && (d[pos] == ' ' || d[pos] == '\t' ||
-                   d[pos] == '\r' || d[pos] == '\n')) ++pos;
-            if (n - pos >= 4 && std::memcmp(d + pos, "<svg", 4) == 0) return "SVG";
-            if (n - pos >= 5 && std::memcmp(d + pos, "<?xml", 5) == 0) {
-                const std::string prefix(reinterpret_cast<const char*>(d + pos),
-                                         std::min<size_t>(n - pos, 4096));
-                if (prefix.find("<svg") != std::string::npos) return "SVG";
-            }
-        }
-        if (n >= 12 && eq(0, "RIFF", 4) && eq(8, "WEBP", 4)) return "WEBP";
-        if (n >= 12 && eq(4, "ftyp", 4)) {
-            if (eq(8, "avif", 4) || eq(8, "avis", 4)) return "AVIF";
-            if (eq(8, "heic", 4) || eq(8, "heix", 4) || eq(8, "hevc", 4) ||
-                eq(8, "hevx", 4) || eq(8, "mif1", 4) || eq(8, "msf1", 4)) return "HEIC";
-        }
-        return std::string();
     }
 
     static HBITMAP CenterBgraToHBitmap(const uint8_t* bgra, uint32_t w,
@@ -689,7 +637,7 @@ private:
         // Prefer the filename suffix for the badge. Only anonymous/pathless
         // streams without a name use magic-byte sniffing.
         std::string label = ExtensionLabel();
-        if (label.empty()) label = SniffLabel(data.data(), data.size());
+        if (label.empty()) label = v233::plugin::NativeBitmapFormat(data.data(), data.size());
         const auto packageIndex = PackageLogoIndex();
         const bool indexedPackageLogo = label == "PNG" && data.size() <= (1u << 20) &&
             v233::thumb::MatchesPackageLogo(data, *packageIndex);
@@ -728,18 +676,23 @@ private:
             return true;
         }
 
+        if (!head_.empty() && (head_.size() == fileSize_ || (!fileSize_ && head_.size() < (8u << 20)))) {
+            out = head_;
+            return true;
+        }
         if (!stream_ || fileSize_ == 0 || fileSize_ > kLimit) return false;
         LARGE_INTEGER zero{};
-        stream_->Seek(zero, STREAM_SEEK_SET, nullptr);
+        if (FAILED(stream_->Seek(zero, STREAM_SEEK_SET, nullptr))) return false;
         out.resize(static_cast<size_t>(fileSize_));
         ULONG read = 0;
         if (FAILED(stream_->Read(out.data(), static_cast<ULONG>(out.size()), &read))) return false;
         out.resize(read);
-        return !out.empty();
+        return read == fileSize_;
     }
 
     std::atomic<long> ref_{1};
     std::wstring path_;
+    std::wstring streamName_;
     IStream* stream_ = nullptr;
     std::vector<uint8_t> head_;
     uint64_t fileSize_ = 0;

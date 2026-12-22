@@ -24,6 +24,9 @@
 #include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFutureWatcher>
+#include <QMap>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QGraphicsOpacityEffect>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -113,13 +116,14 @@ uint32_t TextSecondary() { return v233::ui::Current().text_secondary; }
 // 胶片条单项：圆角格式图标 + 文件名
 class StripItem : public QWidget {
 public:
+    static constexpr int widthPx = 88;
     explicit StripItem(const QString& path, QWidget* parent)
         : QWidget(parent), path_(path) {
         setObjectName(QStringLiteral("StripItem"));
         // QWidget 子类默认不绘制 QSS 背景，必须显式打开这个属性，
         // 否则 #StripItemCurrent 的底色和边框完全不生效。
         setAttribute(Qt::WA_StyledBackground, true);
-        setFixedSize(88, 92);
+        setFixedSize(widthPx, 92);
         setCursor(Qt::PointingHandCursor);
         setToolTip(QFileInfo(path).fileName());
 
@@ -154,7 +158,9 @@ public:
     QString path() const { return path_; }
 
     // 解码完成后填入真缩略图；空图保持占位不动
+    bool loaded = false;
     void setThumb(const QPixmap& pm) {
+        loaded = true;
         if (pm.isNull()) return;
         icon_->setPixmap(pm.scaled(56, 56, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     }
@@ -463,7 +469,8 @@ public:
         pageIndex_ = meta.pageIndex;
         meta_ = meta;
         // GIF 走 QMovie 播放；其余格式还是走静态图
-        const bool animated = startAnimation(path);
+        const bool animated = meta.formatName.compare(QStringLiteral("GIF"), Qt::CaseInsensitive) == 0 &&
+                              startAnimation(path);
         if (!animated) {
             canvas_->setImage(img);
         }
@@ -798,7 +805,9 @@ public:
     void step(int delta) {
         if (current_.isEmpty()) return;
         const QDir dir = QFileInfo(current_).absoluteDir();
-        const QStringList files = dir.entryList(ImageFilters(), QDir::Files, QDir::Name);
+        const QStringList files = stripDir_ == dir.absolutePath() && !stripFiles_.isEmpty() &&
+                                  QFileInfo(stripDir_).lastModified() == stripModified_
+            ? stripFiles_ : dir.entryList(ImageFilters(), QDir::Files, QDir::Name);
         int idx = files.indexOf(QFileInfo(current_).fileName());
         if (idx < 0) return;
         idx = (idx + delta) % files.size();
@@ -1486,10 +1495,9 @@ private:
         stripScroll_->installEventFilter(this);
 
         stripHost_ = new QWidget(stripScroll_);
-        stripLayout_ = new QHBoxLayout(stripHost_);
-        stripLayout_->setContentsMargins(0, 4, 0, 4);
-        stripLayout_->setSpacing(dim::space_sm);
-        stripLayout_->addStretch(1);
+        // 整个目录共享一个滚动范围，只有视口附近存在真实控件。
+        connect(stripScroll_->horizontalScrollBar(), &QScrollBar::valueChanged,
+                this, [this] { syncStripViewport(); });
         stripScroll_->setWidget(stripHost_);
         // 画廊自己处理拖拽平移和点击选中（子项忽略鼠标事件后冒泡到这里）
         stripScroll_->viewport()->installEventFilter(this);
@@ -1555,10 +1563,7 @@ private:
     }
 
     bool startAnimation(const QString& path) {
-        if (QFileInfo(path).suffix().compare(QStringLiteral("gif"), Qt::CaseInsensitive) != 0) {
-            return false;
-        }
-        auto* movie = new QMovie(path, QByteArray(), this);
+        auto* movie = new QMovie(path, QByteArrayLiteral("gif"), this);
         if (!movie->isValid() || movie->frameCount() < 2) {
             // 单帧 GIF 当静态图处理，免得白搭一个定时器
             delete movie;
@@ -1638,52 +1643,93 @@ private:
         }
     }
 
+    static constexpr int stripPitch = StripItem::widthPx + dim::space_sm;
+
     void refreshFilmstrip() {
         if (current_.isEmpty()) return;
-
-        const QDir dir = QFileInfo(current_).absoluteDir();
-        const QStringList files = dir.entryList(ImageFilters(), QDir::Files, QDir::Name);
-
-        // 目录里只有一个文件时整条藏起来（省空间）
-        if (files.size() <= 1) {
-            clearStrip();
-            filmstrip_->hide();
+        const QString dir = QFileInfo(current_).absolutePath();
+        const QDateTime modified = QFileInfo(dir).lastModified();
+        if (stripDir_ == dir && stripModified_ == modified) {
+            if (!stripScanning_) centerStrip();
             return;
         }
-        filmstrip_->show();
-
-        // 目录 + 文件列表都没变：只切高亮，一个缩略图都不重解、控件也不重建。
-        // 这样点缩略图 / 按 ←→ 是瞬时的。
-        const QString key =
-            dir.absolutePath() + QLatin1Char('\n') + files.join(QLatin1Char('\n'));
-        if (key == stripKey_ && stripItems_.size() == files.size()) {
-            updateStripCurrent();
-            return;
-        }
-
         clearStrip();
-        stripKey_ = key;
+        stripDir_ = dir;
+        stripModified_ = modified;
+        stripScanning_ = true;
+        const auto generation = ++stripGeneration_;
+        auto* scan = new QFutureWatcher<QStringList>(this);
+        connect(scan, &QFutureWatcher<QStringList>::finished, this, [this, scan, generation] {
+            scan->deleteLater();
+            if (generation != stripGeneration_) return;
+            stripScanning_ = false;
+            stripFiles_ = scan->result();
+            stripHost_->setMinimumWidth(qMax(0, int(stripFiles_.size()) * stripPitch - dim::space_sm));
+            centerStrip();
+            // QScrollArea 要在下一轮布局后才有最终的滚动范围。
+            QTimer::singleShot(0, this, [this, generation] {
+                if (generation == stripGeneration_) centerStrip();
+            });
+        });
+        scan->setFuture(QtConcurrent::run([dir] {
+            return QDir(dir).entryList(ImageFilters(), QDir::Files, QDir::Name);
+        }));
+    }
 
-        int insertAt = 0;
-        for (const QString& name : files) {
-            const QString full = dir.absoluteFilePath(name);
-            auto* item = new StripItem(full, stripHost_);
-            pendingThumbs_.append(qMakePair(item, full));
-            item->onClicked = [this](const QString& p) { loadPath(p); };
-            stripLayout_->insertWidget(insertAt++, item);
-            stripItems_.append(item);
+    void centerStrip() {
+        filmstrip_->setVisible(stripFiles_.size() > 1);
+        if (stripFiles_.size() <= 1) return;
+        const auto name = QFileInfo(current_).fileName();
+        int index = int(stripFiles_.indexOf(name));
+        if (index < 0) {
+            for (int i = 0; i < stripFiles_.size(); ++i) {
+                if (stripFiles_.at(i).compare(name, Qt::CaseInsensitive) == 0) { index = i; break; }
+            }
         }
+        const int offset = (stripScroll_->viewport()->width() - StripItem::widthPx) / 2;
+        stripScroll_->horizontalScrollBar()->setValue(qMax(0, index * stripPitch - offset));
+        syncStripViewport();
+        for (auto it = stripItems_.begin(); it != stripItems_.end(); ++it)
+            it.value()->setCurrent(it.key() == index);
+    }
 
-        updateStripCurrent();
+    void syncStripViewport() {
+        if (stripFiles_.size() <= 1) return;
+        const int left = stripScroll_->horizontalScrollBar()->value();
+        const int right = left + stripScroll_->viewport()->width();
+        const int first = qMax(0, left / stripPitch - 2);
+        const int last = qMin(int(stripFiles_.size()) - 1, right / stripPitch + 2);
+        if (!stripItems_.isEmpty() && stripItems_.firstKey() == first &&
+            stripItems_.lastKey() == last) return;
+
+        // 更新队列时先撤销已离开视口的任务，再回收控件。
+        pendingThumbs_.clear();
+        for (auto it = stripItems_.begin(); it != stripItems_.end();) {
+            if (it.key() >= first && it.key() <= last) { ++it; continue; }
+            it.value()->hide();
+            it.value()->deleteLater();
+            it = stripItems_.erase(it);
+        }
+        const QDir dir(stripDir_);
+        for (int i = first; i <= last; ++i) {
+            auto*& item = stripItems_[i];
+            if (!item) {
+                item = new StripItem(dir.absoluteFilePath(stripFiles_.at(i)), stripHost_);
+                item->move(i * stripPitch, 4);
+                item->onClicked = [this](const QString& p) { loadPath(p); };
+                item->setCurrent(item->path().compare(current_, Qt::CaseInsensitive) == 0);
+                item->show();
+            }
+            if (!item->loaded) pendingThumbs_.append(item);
+        }
+        const int center = (left + right) / 2;
+        std::sort(pendingThumbs_.begin(), pendingThumbs_.end(), [center](auto* a, auto* b) {
+            return qAbs(a->geometry().center().x() - center) < qAbs(b->geometry().center().x() - center);
+        });
         if (!pendingThumbs_.isEmpty()) {
             thumbClock_.start();
             thumbPump_->start();
         }
-        // 布局要两拍才稳定（控件入布局 → 几何计算），第二拍再滚
-        QTimer::singleShot(0, this, [this] {
-            if (QLayout* lay = stripHost_->layout()) lay->activate();
-            QTimer::singleShot(0, this, [this] { scrollToCurrent(); });
-        });
     }
 
     // 缩略图缓存：先查内存，再查磁盘，最后才解码。
@@ -1739,28 +1785,15 @@ private:
     }
 
     void clearStrip() {
-        while (QLayoutItem* item = stripLayout_->takeAt(0)) {
-            if (QWidget* w = item->widget()) w->deleteLater();
-            delete item;
-        }
-        stripLayout_->addStretch(1);
-        stripItems_.clear();
-        stripKey_.clear();
+        thumbPump_->stop();
         pendingThumbs_.clear();
-        if (thumbPump_) thumbPump_->stop();
-    }
-
-    void updateStripCurrent() {
-        for (StripItem* item : stripItems_) {
-            item->setCurrent(item->path().compare(current_, Qt::CaseInsensitive) == 0);
+        stripFiles_.clear();
+        for (auto* item : stripItems_) {
+            item->hide();
+            item->deleteLater();
         }
-        // 选中项一换就把它滚到中间。
-        // 之前只在重建胶片条时滚一次，用左右键翻图或点末尾的缩略图时
-        // 选中框会跑到视口外，看起来像"后面还有图但翻不到"。
-        if (stripScroll_) {
-            if (QLayout* lay = stripHost_->layout()) lay->activate();
-            scrollToCurrent();
-        }
+        stripItems_.clear();
+        stripHost_->setMinimumWidth(0);
     }
 
     // 滚轮缩放时在画布正中弹一个半透明百分比，停手 700ms 后淡出
@@ -1806,41 +1839,22 @@ private:
         if (pendingThumbs_.isEmpty()) {
             thumbPump_->stop();
             v233::log::Info(QStringLiteral("strip"),
-                             QStringLiteral("胶片条缩略图填充完成，用时 %1ms").arg(thumbClock_.elapsed()));
+                             QStringLiteral("胶片条视口填充完成，用时 %1ms，控件 %2/%3")
+                                 .arg(thumbClock_.elapsed()).arg(stripItems_.size()).arg(stripFiles_.size()));
             return;
         }
-        const auto job = pendingThumbs_.takeFirst();
-        if (!job.first) return;  // 已被销毁
-        job.first->setThumb(ThumbFor(job.second));
-    }
-
-    void scrollToCurrent() {
-        if (!stripScroll_ || stripItems_.isEmpty()) return;
-
-
-        StripItem* target = nullptr;
-        for (StripItem* item : stripItems_) {
-            if (item->path().compare(current_, Qt::CaseInsensitive) == 0) {
-                target = item;
-                break;
-            }
-        }
-        if (!target) return;
-
-        // 布局还没算完时 ensureWidgetVisible 是空操作，先把几何定下来
-        if (QLayout* lay = stripHost_->layout()) lay->activate();
-
-        QScrollBar* hb = stripScroll_->horizontalScrollBar();
-        const int viewport = stripScroll_->viewport()->width();
-        // 目标项居中；两侧各留半屏，滚到头也不突兀
-        const int want = target->x() - (viewport - target->width()) / 2;
-        hb->setValue(qBound(hb->minimum(), want, hb->maximum()));
+        auto* item = pendingThumbs_.takeFirst();
+        item->setThumb(ThumbFor(item->path()));
     }
 
     // 胶片条滚轮转成横向滚动（滚动条被藏掉了，没有别的滚动方式）
     // 同时处理「按住拖拽平移」和「点击选中」——两者都在 viewport 上判定，
     // 因为 StripItem 已经忽略鼠标事件，会冒泡到这里。
     bool eventFilter(QObject* obj, QEvent* ev) override {
+        if (obj == canvas_ && ev->type() == QEvent::Paint && !current_.isEmpty() && !firstPaint_) {
+            firstPaint_ = true;
+            v233::log::Info(QStringLiteral("firstPaint"), QStringLiteral("首张画布开始绘制"));
+        }
         // 边缘状态覆盖层跟随内容区尺寸（它没有布局管理，靠这里同步）
         if (content_ && obj == content_ && ev->type() == QEvent::Resize) {
             if (edgeOverlay_) edgeOverlay_->setGeometry(content_->rect());
@@ -1861,6 +1875,7 @@ private:
         }
 
         if (stripScroll_ && obj == stripScroll_->viewport()) {
+            if (ev->type() == QEvent::Resize) syncStripViewport();
             QScrollBar* hb = stripScroll_->horizontalScrollBar();
             if (!hb) return QMainWindow::eventFilter(obj, ev);
 
@@ -1997,18 +2012,21 @@ private:
     QLabel* appPixmapLabel_ = nullptr;
     FileNameLabel* titleLabel_ = nullptr;
     QWidget* stripHost_ = nullptr;
-    QHBoxLayout* stripLayout_ = nullptr;
     QScrollArea* stripScroll_ = nullptr;
-    QList<StripItem*> stripItems_;
+    QMap<int, StripItem*> stripItems_;
+    QStringList stripFiles_;
+    QString stripDir_;
+    QDateTime stripModified_;
+    quint64 stripGeneration_ = 0;
+    bool stripScanning_ = false;
     QMovie* movie_ = nullptr;
     bool stripDragging_ = false;
     QPoint stripPressPos_;
     int stripPressValue_ = 0;
-    QString stripKey_;
     QCache<QString, QPixmap> stripCache_{600};
-    // 缩略图逐张填充：主线程每次事件循环解一张，界面全程不阻塞
+    // 只排队视口及两侧各两张，滚动时移除不可见任务。
     QTimer* thumbPump_ = nullptr;
-    QList<QPair<StripItem*, QString>> pendingThumbs_;
+    QList<StripItem*> pendingThumbs_;
     QElapsedTimer thumbClock_;
 
     QWidget* toolbar_ = nullptr;
@@ -2055,6 +2073,7 @@ private:
     QString currentNote_;
     QString boundsHint_;
     ImageMeta meta_;
+    bool firstPaint_ = false;
     bool sidebarVisible_ = true;
     int pageCount_ = 1;
     int pageIndex_ = 0;
@@ -2105,7 +2124,7 @@ int main(int argc, char** argv) {
                         .arg(QStringLiteral(V233_PRODUCT_NAME),
                              QStringLiteral(V233_VERSION_STRING),
                              QStringLiteral(V233_BUILD_ID)));
-    RefreshPackageLogoIndexIfStale();
+    QTimer::singleShot(2000, &app, &RefreshPackageLogoIndexIfStale);
 
     // 设置：读 ini → 语言 → 主题（默认跟随系统）→ 全局样式
     v233::cfg::Config::Get().Load();

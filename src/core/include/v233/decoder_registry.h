@@ -27,6 +27,9 @@ const std::vector<LoadedDecoder>& All();
 // 加载失败的插件及原因（供 tools 打印，正式运行不用）
 const std::vector<std::wstring>& Failures();
 
+// 返回稳定的位图格式名；空串表示未知，仍需探测插件。
+const char* NativeBitmapFormat(const uint8_t* data, size_t size);
+
 // 按文件头选最匹配的解码器。没匹配返回 nullptr。
 const v233_decoder_v1* PickFor(const uint8_t* head, size_t n);
 
