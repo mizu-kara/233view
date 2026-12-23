@@ -56,6 +56,11 @@
 #include <functional>
 
 #include "canvas_widget.h"
+#include "file_session.h"
+#include "file_actions.h"
+#include <QDialog>
+#include <QScopedValueRollback>
+#include <QMessageBox>
 #include "agent_pipe.h"
 #include "edge_overlay.h"
 #include "open_with.h"
@@ -83,7 +88,9 @@ QStringList ImageFilters() {
             QStringLiteral("*.psb"),  QStringLiteral("*.svg"),  QStringLiteral("*.ai"),
             QStringLiteral("*.pdf"),  QStringLiteral("*.eps"),  QStringLiteral("*.ico"),
             QStringLiteral("*.heic"), QStringLiteral("*.avif"), QStringLiteral("*.jxl"),
-            QStringLiteral("*.tga"),  QStringLiteral("*.dds")};
+            QStringLiteral("*.tga"),  QStringLiteral("*.dds"), QStringLiteral("*.fbx"),
+            QStringLiteral("*.glb"), QStringLiteral("*.gltf"), QStringLiteral("*.obj"),
+            QStringLiteral("*.stl")};
 }
 
 // 侧栏与胶片条用的格式键（小写、无点），与 resources/icons/files/*.svg 对应
@@ -266,7 +273,7 @@ private:
 
 class MainWindow : public QMainWindow {
 public:
-    MainWindow() {
+    explicit MainWindow(v233::viewer::FileSession& session) : session_(session) {
         // 去标题栏的做法：保留窗口框架（DWM 的阴影/圆角/吸附都靠它），
         // 只在 WM_NCCALCSIZE 里把非客户区让出来，见 nativeEvent。
         // 不用 Qt::FramelessWindowHint——那会变成 WS_POPUP，DWM 就不给阴影了。
@@ -320,6 +327,8 @@ public:
                 this, [this] { onExternalSettingsChanged(); }, Qt::QueuedConnection);
         });
     }
+
+    ~MainWindow() override { session_.clear(); }
 
     void onExternalSettingsChanged() {
         if (settingsWin_) {
@@ -378,8 +387,27 @@ public:
         DwmSetWindowAttribute(hwnd, 19 /*旧值，兼容 1809*/, &dark, sizeof(dark));
     }
 
-    void loadPath(const QString& path, int pageIndex = -1) {
-        if (path.isEmpty()) return;
+    bool claimFile(const QString& path) {
+        return session_.claim(this, path, [this] {
+            if (isMinimized()) setWindowState(windowState() & ~Qt::WindowMinimized);
+            QWidget* target = QApplication::activeModalWidget();
+            if (!target) target = this;
+            target->raise();
+            target->activateWindow();
+            SetForegroundWindow(reinterpret_cast<HWND>(target->winId()));
+            if (busy_ || target != this || current_.isEmpty()) return;
+            if (v233::viewer::stamp(current_) != loadedStamp_) loadPath(current_, pageIndex_);
+        }) != v233::viewer::FileSession::Result::Existing;
+    }
+
+    void loadPath(QString path, int pageIndex = -1) {
+        if (busy_ || path.isEmpty() || !claimFile(path)) return;
+        QScopedValueRollback<bool> guard(busy_, true);
+        path = QFileInfo(path).absoluteFilePath();
+        ++statusGeneration_;
+        flashing_ = false;
+        loadedStamp_ = v233::viewer::stamp(path);
+        failedPath_.clear();
         stopAnimation();
         v233::log::Info(QStringLiteral("load"),
                          QStringLiteral("开始 %1  page=%2").arg(path).arg(pageIndex));
@@ -464,6 +492,8 @@ public:
         if (!ok) {
             v233::log::Error(QStringLiteral("load"),
                              QStringLiteral("失败 %1：%2").arg(path, error));
+            resetDocument();
+            failedPath_ = path;
             showLoadError(path, error);
             return;
         }
@@ -630,6 +660,7 @@ public:
             return false;
         }
         is3d_ = true;
+        canvas_->setImage({});
         cam3d_ = v233::scene3d::Camera{};
         canvas_->set3DMode(true);
         updateShadeLabel();
@@ -642,6 +673,7 @@ public:
                                      : 1.0f;
             v233::scene3d::FrameScene(scene3d_, cam3d_, aspect);
             renderScene3D(false);
+            refreshSidebar();
         });
         return true;
     }
@@ -702,16 +734,22 @@ public:
     // 状态栏中间段临时显示一条消息，2 秒后恢复
     void flashStatus(const QString& text, bool danger = false) {
         if (!infoLabel_) return;
-        const QString keep = infoLabel_->text();
-        const QString keepName = infoLabel_->objectName();
+        const auto generation = ++statusGeneration_;
+        if (!flashing_) {
+            normalStatus_ = infoLabel_->text();
+            normalStatusName_ = infoLabel_->objectName();
+            flashing_ = true;
+        }
         infoLabel_->setObjectName(danger ? QStringLiteral("StatusError")
                                          : QStringLiteral("StatusInfo"));
         infoLabel_->setText(text);
         infoLabel_->style()->unpolish(infoLabel_);
         infoLabel_->style()->polish(infoLabel_);
-        QTimer::singleShot(2000, infoLabel_, [this, keep, keepName] {
-            infoLabel_->setObjectName(keepName);
-            infoLabel_->setText(keep);
+        QTimer::singleShot(2000, infoLabel_, [this, generation] {
+            if (generation != statusGeneration_) return;
+            flashing_ = false;
+            infoLabel_->setObjectName(normalStatusName_);
+            infoLabel_->setText(normalStatus_);
             infoLabel_->style()->unpolish(infoLabel_);
             infoLabel_->style()->polish(infoLabel_);
         });
@@ -830,6 +868,109 @@ public:
         loadPath(dir.absoluteFilePath(files.at(idx)));
     }
 
+    void resetDocument() {
+        ++statusGeneration_;
+        flashing_ = false;
+        session_.clear();
+        current_.clear();
+        currentNote_.clear();
+        boundsHint_.clear();
+        meta_ = {};
+        pageIndex_ = 0;
+        pageCount_ = 1;
+        stopAnimation();
+        leave3DMode();
+        canvas_->setImage({});
+        ++stripGeneration_;
+        stripScanning_ = false;
+        stripDir_.clear();
+        clearStrip();
+        edgeOverlay_->clearCenter();
+        pageHint_->hide();
+        setEmptyMode(true);
+        updateOpenWithAction();
+    }
+
+    void deleteCurrent() {
+        using namespace v233::viewer;
+        using v233::i18n::T;
+        if (busy_ || current_.isEmpty()) return;
+        const QString path = current_;
+        const QDir dir = QFileInfo(path).absoluteDir();
+        QString next;
+        {
+            QScopedValueRollback<bool> guard(busy_, true);
+            if (!loadedStamp_.valid || stamp(path) != loadedStamp_) {
+                QMessageBox::warning(this, T("FI-delete"), T("FI-changed"));
+                return;
+            }
+            if (!confirmDelete(this, path, canvas_->image(), pageCount_ > 1)) return;
+            const bool animated = movie_ != nullptr;
+            if (animated) {
+                // QMovie may keep a file handle until destruction. Release before shell access.
+                delete movie_;
+                movie_ = nullptr;
+            }
+            if (!recycle(this, path, loadedStamp_)) {
+                if (animated && stamp(path) == loadedStamp_) startAnimation(path);
+                QMessageBox::warning(this, T("FI-delete"), stamp(path) == loadedStamp_
+                    ? T("FI-failed") : T("FI-changed"));
+                return;
+            }
+            const QString name = QFileInfo(path).fileName();
+            const int index = stripFiles_.indexOf(name);
+            if (index >= 0) {
+                next = stripFiles_.value(index + 1);
+                if (next.isEmpty()) next = stripFiles_.value(index - 1);
+            }
+            if (next.isEmpty() || !QFileInfo::exists(dir.filePath(next))) {
+                const auto files = dir.entryList(ImageFilters(), QDir::Files, QDir::Name);
+                next = files.value(0);
+                for (const auto& file : files) {
+                    next = file;
+                    if (file.compare(name, Qt::CaseInsensitive) > 0) break;
+                }
+            }
+            stripCache_.clear();
+            resetDocument();
+        }
+        if (!next.isEmpty()) loadPath(dir.absoluteFilePath(next));
+    }
+
+    void fileMenu(QPoint screen) {
+        using namespace v233::viewer;
+        using v233::i18n::T;
+        if (busy_ || current_.isEmpty() || canvas_->image().isNull()) return;
+        QMenu menu(this);
+        QAction* save = menu.addAction(T("FI-export"));
+        QAction* copy = menu.addAction(T("FI-copy"));
+        QAction* path = menu.addAction(T("FI-path"));
+        menu.addSeparator();
+        menu.addAction(openWithAct_);
+        QAction* folder = menu.addAction(T("FI-folder"));
+        menu.addSeparator();
+        menu.addAction(deleteAct_);
+        QAction* picked = menu.exec(screen);
+        if (!picked || picked == deleteAct_ || picked == openWithAct_) return;
+        if (picked == folder) {
+            if (!QProcess::startDetached(QStringLiteral("explorer.exe"),
+                    {QStringLiteral("/select,"), QDir::toNativeSeparators(current_)}))
+                flashStatus(T("FI-folderFail"), true);
+        } else if (picked == copy || picked == path) {
+            if (picked == copy) QApplication::clipboard()->setImage(canvas_->image());
+            else QApplication::clipboard()->setText(QDir::toNativeSeparators(current_));
+            flashStatus(T("AB-copied"));
+        } else if (picked == save) {
+            QScopedValueRollback<bool> guard(busy_, true);
+            ExportSource source{current_, canvas_->image(), meta_.formatName, pageIndex_,
+                                canvas_->rotation(), loadedStamp_, {}};
+            if (is3d_) {
+                source.renderModel = modelRenderer(scene3d_, cam3d_, shadeMode_);
+            }
+            if (exportFile(this, source)) flashStatus(T("FI-saved"));
+        }
+    }
+
     void toggleSidebar() {
         v233::log::Info(QStringLiteral("ui"),
                          QStringLiteral("侧栏 %1").arg(sidebarVisible_ ? QStringLiteral("隐藏") : QStringLiteral("显示")));
@@ -859,6 +1000,7 @@ public:
         setIcon(artboardsAct_, "artboards");
         setIcon(sidebarAct_, "sidebar");
         setIcon(settingsAct_, "settings");
+        setIcon(deleteAct_, "trash");
         minBtn_->setIcon(captionIcon(QStringLiteral("minimize")));
         closeBtn_->setIcon(captionIcon(QStringLiteral("close")));
         updateMaximizeGlyph();
@@ -919,7 +1061,8 @@ private:
         content_->installEventFilter(this);
         if (canvas_) canvas_->installEventFilter(this);
         connect(edgeOverlay_, &v233::EdgeOverlay::retryRequested, this, [this] {
-            if (!current_.isEmpty()) loadPath(current_, pageIndex_);
+            if (!failedPath_.isEmpty()) loadPath(failedPath_);
+            else if (!current_.isEmpty()) loadPath(current_, pageIndex_);
         });
         connect(edgeOverlay_, &v233::EdgeOverlay::browseRequested, this,
                 [this] { openFileDialog(); });
@@ -1168,6 +1311,16 @@ private:
         sidebarAct_->setShortcut(QKeySequence(Qt::Key_Tab));
         sidebarAct_->setToolTip(tr("显示/隐藏侧栏 (Tab)"));
         connect(sidebarAct_, &QAction::triggered, this, [this] { toggleSidebar(); });
+
+        addSeparator();
+        deleteAct_ = addTool(v233::i18n::T("FI-delete"));
+        deleteAct_->setShortcut(Qt::Key_Delete);
+        deleteAct_->setAutoRepeat(false);
+        connect(deleteAct_, &QAction::triggered, this, [this] { deleteCurrent(); });
+        canvas_->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(canvas_, &QWidget::customContextMenuRequested, this, [this](QPoint pos) {
+            fileMenu(canvas_->mapToGlobal(pos));
+        });
 
         settingsAct_ = addTool(tr("设置"));
         settingsAct_->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
@@ -1551,6 +1704,7 @@ private:
 
     // ------------------------------------------------------------ 刷新
     void setEmptyMode(bool empty) {
+        deleteAct_->setEnabled(!empty && !current_.isEmpty());
         content_->setCurrentIndex(empty ? 0 : 1);
         sidebar_->setVisible(!empty && sidebarVisible_);
         filmstrip_->setVisible(!empty);
@@ -1945,8 +2099,7 @@ private:
     void openFileDialog() {
         const QString path = QFileDialog::getOpenFileName(
             this, tr("打开图像"), current_.isEmpty() ? QString() : QFileInfo(current_).absolutePath(),
-            tr("图片 (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff *.psd *.psb "
-               "*.svg *.ai *.pdf *.eps *.ico *.heic *.avif *.jxl *.tga *.dds);;所有文件 (*.*)"));
+            tr("图片与模型 (%1);;所有文件 (*.*)").arg(ImageFilters().join(QLatin1Char(' '))));
         if (!path.isEmpty()) loadPath(path);
     }
 
@@ -1968,6 +2121,7 @@ private:
             v233::ShortcutGroup g;
             g.titleId = QStringLiteral("KS-g1");
             g.rows.push_back({QStringLiteral("KS-a1"), key(openAct_)});
+            g.rows.push_back({QStringLiteral("FI-delete"), key(deleteAct_)});
             groups.push_back(g);
         }
         {
@@ -2001,6 +2155,9 @@ private:
     // 语言切换后主窗口自己的文案（动作名即 tooltip）
     void retranslate() {
         using v233::i18n::T;
+        deleteAct_->setText(T("FI-delete"));
+        deleteAct_->setToolTip(T("FI-delete") + QStringLiteral(" (Del)"));
+        openWithAct_->setText(T("KS-a14"));
         if (openAct_) openAct_->setText(T("KS-a1"));
         if (fitAct_) fitAct_->setText(T("KS-a2"));
         if (actualAct_) actualAct_->setText(T("KS-a3"));
@@ -2067,6 +2224,7 @@ private:
     QToolButton* maxBtn_ = nullptr;
     QToolButton* closeBtn_ = nullptr;
 
+    QAction* deleteAct_ = nullptr;
     QAction* openAct_ = nullptr;
     QAction* fitAct_ = nullptr;
     QAction* actualAct_ = nullptr;
@@ -2094,6 +2252,13 @@ private:
     QLabel* emptySub_ = nullptr;
     QToolButton* emptyOpenButton_ = nullptr;
 
+    quint64 statusGeneration_ = 0;
+    bool flashing_ = false;
+    QString normalStatus_, normalStatusName_;
+    v233::viewer::FileSession& session_;
+    v233::viewer::FileStamp loadedStamp_;
+    bool busy_ = false;
+    QString failedPath_;
     QString current_;
     QString currentNote_;
     QString boundsHint_;
@@ -2143,6 +2308,13 @@ int main(int argc, char** argv) {
     app.setOrganizationName(QStringLiteral("233View"));
     app.setApplicationVersion(QStringLiteral(V233_VERSION_STRING));
     app.setApplicationDisplayName(QStringLiteral(V233_PRODUCT_NAME));
+    // Reserve before constructing any windows or starting background services.
+    const QStringList args = app.arguments();
+    const QString path = args.size() > 1 && !args.at(1).startsWith(QLatin1Char('-'))
+        ? args.at(1) : QString();
+    v233::viewer::FileSession session;
+    if (!path.isEmpty() && session.reserve(path) == v233::viewer::FileSession::Result::Existing)
+        return 0;
     v233::log::Init();
     v233::log::Info(QStringLiteral("startup"),
                     QStringLiteral("%1 %2 (%3)")
@@ -2172,8 +2344,9 @@ int main(int argc, char** argv) {
         v233::ui::SetMode(v233::cfg::Config::Get().theme);
     }
 
-    MainWindow window;
+    MainWindow window(session);
     window.show();
+    if (!path.isEmpty()) window.loadPath(path);
 
     // 跟随系统主题：Windows 改「应用模式」时立刻重上样式
     QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &window,
@@ -2184,11 +2357,6 @@ int main(int argc, char** argv) {
     // 验收钩子：V233_OPEN_SETTINGS=1 启动即打开设置窗口（截图/走查用）
     if (qEnvironmentVariableIsSet("V233_OPEN_SETTINGS")) {
         QTimer::singleShot(300, &window, [&window] { window.openSettingsForTest(); });
-    }
-
-    const QStringList args = app.arguments();
-    if (args.size() > 1 && !args.at(1).startsWith(QLatin1Char('-'))) {
-        window.loadPath(args.at(1));
     }
 
     return app.exec();

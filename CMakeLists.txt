@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(233View VERSION 2.1.8 LANGUAGES C CXX)
+project(233View VERSION 2.2.0 LANGUAGES C CXX)
 
 include(CTest)
 
@@ -220,6 +220,10 @@ if(V233_BUILD_APP)
         configure_file(resources/version.rc.in
                        "${CMAKE_BINARY_DIR}/gen/v233/version.rc" @ONLY)
 
+        # Keep the translation table a build input even if MSVC's localized
+        # /showIncludes output isn't recognized by Ninja.
+        set_property(SOURCE src/app/i18n.cpp APPEND PROPERTY OBJECT_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/app/i18n_table.inc")
         add_executable(233View WIN32
             resources/233view.rc
             "${CMAKE_BINARY_DIR}/gen/v233/version.rc"
@@ -228,6 +232,8 @@ if(V233_BUILD_APP)
             # 只改图标不会触发 RC 重编，exe 里会一直嵌着旧图标。列进来让 ninja 追踪。
             resources/233view.ico
             src/app/main.cpp
+            src/app/file_session.cpp
+            src/app/file_actions.cpp
             src/app/log.cpp
             src/app/log.h
             src/app/image_loader.cpp
@@ -267,7 +273,7 @@ if(V233_BUILD_APP)
             MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
             AUTORCC ON)
         target_include_directories(233View PRIVATE "${CMAKE_BINARY_DIR}/gen")
-        target_link_libraries(233View PRIVATE v233_core Qt6::Widgets Qt6::Gui Qt6::Svg Qt6::Concurrent Qt6::Network dwmapi)
+        target_link_libraries(233View PRIVATE v233_core Qt6::Widgets Qt6::Gui Qt6::Svg Qt6::Concurrent Qt6::Network dwmapi ole32 shell32 uuid)
 
         # SVG 等格式的离屏渲染器：缩略图扩展在 dllhost 里不能链 Qt，只能外部调用它
         add_executable(233Render WIN32 src/tools/render_helper.cpp)
@@ -275,6 +281,16 @@ if(V233_BUILD_APP)
         target_link_libraries(233Render PRIVATE Qt6::Gui ole32 oleaut32)
 
         if(BUILD_TESTING AND WIN32)
+            add_executable(file_actions_test tests/file_actions_test.cpp
+                src/app/file_actions.cpp src/app/file_session.cpp src/app/i18n.cpp
+                src/app/ui/theme.cpp src/app/image_loader.cpp src/app/cache_store.cpp)
+            target_include_directories(file_actions_test PRIVATE src/app)
+            target_link_libraries(file_actions_test PRIVATE v233_core Qt6::Widgets ole32 shell32 uuid)
+            add_dependencies(file_actions_test 233Render v233_decoder_pdf)
+            add_test(NAME viewer_file_actions COMMAND "${CMAKE_COMMAND}" -E env
+                "PATH=$<TARGET_FILE_DIR:Qt6::Core>;$ENV{PATH}"
+                "$<TARGET_FILE:file_actions_test>" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/ai/boards-3.ai")
+
             add_executable(updater_test tests/updater_test.cpp src/app/updater.cpp
                 src/app/updater.h src/app/i18n.cpp src/app/log.cpp)
             target_include_directories(updater_test PRIVATE src/app "${CMAKE_BINARY_DIR}/gen")

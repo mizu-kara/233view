@@ -1694,6 +1694,7 @@ QWidget* SettingsWindow::buildPageWiki() {
         name->setFont(UiFont(dim::font_size_body_lg, QFont::DemiBold));
         textCol->addWidget(name);
         auto* use = new QLabel(T(kFmt[i][0]), rowW);
+        use->setWordWrap(true);
         use->setObjectName(QStringLiteral("FormatUse"));
         use->setFont(UiFont(dim::font_size_caption));
         textCol->addWidget(use);
@@ -1701,7 +1702,9 @@ QWidget* SettingsWindow::buildPageWiki() {
 
         auto* link = new LinkLabel(T("WK-view") + QStringLiteral(" \u203a"), rowW);
         const QString ext = QString::fromLatin1(kFmt[i][1]);
-        link->onClick = [ext] { wiki::OpenPage(ext); };
+        link->onClick = [this, ext] {
+            if (!wiki::OpenPage(ext)) showToast(T("WK-miss"), false);
+        };
         rl->addWidget(link, 0, Qt::AlignVCenter);
 
         grid->addWidget(rowW, i / 2, i % 2);

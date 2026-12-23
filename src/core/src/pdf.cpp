@@ -455,9 +455,11 @@ static PdfRender RenderCore(const uint8_t* data, size_t size, int firstPage, int
     const int rows = (count + cols - 1) / cols;
     const double gapRatio = 0.05;
 
-    // 未知缩放 s 时，总宽 = maxW*s*(cols + (cols-1)*gapRatio)，总高同理
-    const double fitW = maxW * (cols + (cols - 1) * gapRatio);
-    const double fitH = maxH * (rows + (rows - 1) * gapRatio);
+    // 画板之间的水平、垂直间距都按短边计算。求缩放时也要用同一间距，
+    // 否则非正方形画板按已显示的尺寸再次导出，会多做一次缩小和插值。
+    const double gapPt = std::min(maxW, maxH) * gapRatio;
+    const double fitW = maxW * cols + gapPt * (cols - 1);
+    const double fitH = maxH * rows + gapPt * (rows - 1);
     const double target = (targetLongest > 0) ? static_cast<double>(targetLongest) : 512.0;
     const double scale = target / std::max(fitW, fitH);
 

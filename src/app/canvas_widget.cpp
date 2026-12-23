@@ -36,6 +36,7 @@ void CanvasWidget::set3DMode(bool on) {
 }
 
 void CanvasWidget::setImage(const QImage& image) {
+    rotation_ = 0;
     image_ = image;
     fitMode_ = true;
     fitToWindow();

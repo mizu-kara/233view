@@ -26,6 +26,7 @@
         <file alias="icons/toolbar/prev.svg">icons/toolbar/prev.svg</file>
         <file alias="icons/toolbar/rotate.svg">icons/toolbar/rotate.svg</file>
         <file alias="icons/toolbar/settings.svg">icons/toolbar/settings.svg</file>
+        <file alias="icons/toolbar/trash.svg">icons/toolbar/trash.svg</file>
         <file alias="icons/toolbar/sidebar.svg">icons/toolbar/sidebar.svg</file>
         <file alias="icons/toolbar/zoom-in.svg">icons/toolbar/zoom-in.svg</file>
         <file alias="icons/toolbar/zoom-out.svg">icons/toolbar/zoom-out.svg</file>

@@ -177,12 +177,15 @@ int main(int argc, char** argv) {
     bool aiConvert = false;
     bool aiBounds = false;
     bool exactSize = false;
+    bool fitSize = false;
 
     for (int i = 1; i < args.size(); ++i) {
         if (args.at(i) == "--ai-pdf") {
             aiConvert = true;
         } else if (args.at(i) == "--ai-bounds") {
             aiBounds = true;
+        } else if (args.at(i) == "--fit") {
+            fitSize = true;
         } else if (args.at(i) == "--exact") {
             exactSize = true;
         } else if (args.at(i) == "--in" && i + 1 < args.size()) {
@@ -239,7 +242,7 @@ int main(int argc, char** argv) {
 
     const QSize native = reader.size();
     if (native.isValid() && native.width() > 0 && native.height() > 0) {
-        if (native.width() > size || native.height() > size) {
+        if (fitSize || native.width() > size || native.height() > size) {
             QSize target = native;
             target.scale(size, size, Qt::KeepAspectRatio);
             if (!exactSize) reader.setScaledSize(target);

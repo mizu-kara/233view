@@ -223,6 +223,8 @@ QMenu {
     padding: 4px;
 }
 QMenu::item { padding: 6px 24px 6px 12px; border-radius: %R_CONTROL%px; }
+QMenu::separator { height: 1px; margin: 4px 8px; background: %BORDER_SUBTLE%; }
+QMenu::item:disabled { color: %TEXT_TERTIARY%; }
 QMenu::item:selected { background: %BG_HOVER%; }
 QToolTip {
     background: %BG_RAISED%;
@@ -326,6 +328,18 @@ QDialog#SettingsWindow, QWidget#SettingsRoot { background: %BG_BASE%; }
 #BannerWarn { background: %ACCENT_SUBTLE%; color: %WARN%; }
 #ConfirmRoot { background: %BG_BASE%; }
 #ConfirmTitle { font-size: 15px; font-weight: 600; color: %TEXT_PRIMARY%; }
+#FileDialog QLineEdit {
+    color: %TEXT_PRIMARY%; background: %BG_SUNKEN%; border: 1px solid %BORDER_STRONG%;
+    border-radius: %R_CONTROL%px; padding: 5px 8px; min-height: 18px;
+    selection-background-color: %ACCENT%; selection-color: %ON_ACCENT%;
+}
+#FileDialog QLineEdit:focus { border-color: %BORDER_FOCUS%; }
+#FileDialog QPushButton:checked { color: %TEXT_ACCENT%; border-color: %TEXT_ACCENT%; background: %BG_ACTIVE%; }
+#FileDialog QSlider::groove:horizontal { height: 4px; background: %BORDER_STRONG%; border-radius: 2px; }
+#FileDialog QSlider::sub-page:horizontal { background: %ACCENT%; border-radius: 2px; }
+#FileDialog QSlider::handle:horizontal {
+    width: 14px; margin: -5px 0; background: %ACCENT%; border-radius: 7px;
+}
 #ConfirmBody { font-size: %BODY%px; color: %TEXT_SECONDARY%; }
 
 QPushButton {

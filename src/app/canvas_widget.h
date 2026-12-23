@@ -18,6 +18,7 @@ public:
     // 走 setImage 会把 fitMode 重置、每帧重新适应窗口，画面会跳。
     void updateFrame(const QImage& frame);
 
+    int rotation() const { return rotation_; }
     double scale() const { return scale_; }
 
     // 当前是否处于"适应窗口"模式（用户没手动缩放/拖过）
