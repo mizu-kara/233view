@@ -7,6 +7,7 @@
 # 供未来「wiki 包独立更新」比对版本用（docs/13 §2 / §3）。
 # Static HTML, no scripts, no external fonts or CDNs -- renders fully offline.
 # Content language is Simplified Chinese only (docs/09 §4.10 note).
+from html import escape as e
 import datetime
 import io
 import json
@@ -18,30 +19,28 @@ SRC = os.path.join(ROOT, 'wiki-src', 'wiki.json')
 OUT = os.path.join(ROOT, 'wiki')
 
 STYLE = """
-:root { color-scheme: dark light; }
-body { margin:0; padding:40px 24px 64px; background:#1E1E20; color:#E8E8EA;
-  font:14px/1.7 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif; }
-main { max-width:760px; margin:0 auto; }
-h1 { font-size:26px; margin:0 0 4px; font-weight:600; }
-.sub { color:#A0A0A8; font-size:13px; margin:0 0 28px; }
-a { color:#4FA8F0; text-decoration:none; }
-a:hover { text-decoration:underline; }
-.cards { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 28px; }
-.card { display:flex; gap:10px; align-items:flex-start; padding:12px; border-radius:6px; background:#26262A; }
-.card:hover { background:#303036; }
-.badge { width:28px; height:28px; border-radius:6px; display:grid; place-items:center;
-  font-size:10px; font-weight:600; box-shadow:inset 0 0 0 1px rgba(255,255,255,.22); flex:0 0 28px; }
-.badge span { transform:translateY(.5px); }
-.card b { display:block; font-size:13px; font-weight:600; }
-.card i { font-style:normal; color:#A0A0A8; font-size:12px; }
-section { background:#26262A; border-radius:6px; padding:20px; margin:0 0 14px; }
-section h2 { font-size:15px; margin:0 0 10px; }
-dt { color:#A0A0A8; font-size:12px; margin-top:12px; }
-dd { margin:2px 0 0; }
-code { font-family:"Cascadia Mono",Consolas,monospace; font-size:12px; background:#1A1A1C;
-  padding:1px 5px; border-radius:4px; }
-.note { color:#A0A0A8; font-size:12px; }
-.back { display:inline-block; margin-bottom:18px; font-size:12px; }
+:root{color-scheme:light;--ink:#202126;--muted:#59606e;--edge:#dddfe5;--card:#fff;--paper:#f5f5f2;--sun:#ffe209}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.85 "Segoe UI","Microsoft YaHei UI",sans-serif;overflow-wrap:anywhere}
+main{max-width:1016px;padding:0 32px;margin:auto}header,footer,nav,.brand,.card,.row{display:flex;align-items:center;gap:14px}header,footer{justify-content:space-between;padding:22px 0;flex-wrap:wrap}footer{margin-top:44px;border-top:1px solid var(--edge);font-size:13px;color:var(--muted)}
+a{color:inherit;text-underline-offset:4px}a:hover{text-decoration-thickness:2px}a:focus-visible,summary:focus-visible{outline:3px solid #3383e4;outline-offset:3px}
+.brand{text-decoration:none;letter-spacing:.03em;font-size:15px;font-weight:700;gap:9px}.mark{background:#17181d;color:var(--sun);border-radius:9px;font-size:23px;line-height:34px;text-align:center;width:34px}
+nav{flex-wrap:wrap;font-size:14px;gap:18px}nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+.hero{border-radius:20px;padding:36px 40px;background:#222329;color:#fff}h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,36px);line-height:1.5;letter-spacing:.015em;margin:10px 0}
+.hero p{max-width:44em;color:#dcdee5}.tag{background:var(--sun);color:#1d1e24;padding:4px 10px;border-radius:5px;font-size:14px;font-weight:700}
+section{margin-top:38px}h2{font-size:23px;margin-bottom:13px;line-height:1.45}h3{font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card,.list,details,aside{background:var(--card);border:1px solid var(--edge);border-radius:14px}
+.card{text-decoration:none;padding:17px 15px;font-size:14px;line-height:1.55;align-items:flex-start}
+.card:hover{border-color:#aaa266;box-shadow:0 4px 16px #1516200c}.card b{display:block;font-size:16px}.card small{color:var(--muted);display:block;font-size:13px;margin-top:5px}
+.badge{display:inline-grid;place-items:center;min-width:46px;height:46px;border-radius:11px;font:bold 15px "Segoe UI",sans-serif}
+ol{list-style:none;padding:0;margin:0;counter-reset:steps}li{display:flex;align-items:flex-start;gap:18px;padding:18px 24px;counter-increment:steps}li+li{border-top:1px solid var(--edge)}
+li:before{content:counter(steps);background:var(--sun);color:#19191b;min-width:29px;line-height:29px;text-align:center;border-radius:50%;font-size:15px;font-weight:700}li p{color:var(--muted);margin-top:3px}
+details{padding:13px 22px;margin-bottom:10px}summary{cursor:pointer;font-weight:600}details p{color:var(--muted);padding:9px 0 5px}
+aside{padding:20px 24px;border-left:5px solid var(--sun);margin-top:20px}aside p{margin-top:6px;user-select:all}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){main{padding:0 16px}.hero{padding:24px}.grid{grid-template-columns:1fr}li{padding:16px;gap:12px}nav{gap:12px}section{margin-top:28px}.row{align-items:flex-start;flex-wrap:wrap}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#f4f4f4;--muted:#c2c5cd;--paper:#191a1e;--edge:#41434b;--card:#25262c}.hero{background:#101114}}
+@media print{header,footer,nav{display:none}body{background:white;color:black}.hero{background:white;color:black;padding:0}.hero p,li p,details p{color:black}li,aside,details{break-inside:avoid}details>p{display:block}}
 """
 
 BADGE = {
@@ -50,7 +49,7 @@ BADGE = {
     'ASE': ('#2A1B3D', '#C79BFF'), 'SAI': ('#10233D', '#6FB8FF'), 'FBX': ('#00313D', '#4FD1E0'),
 }
 
-REQUIRED_PAGE_FIELDS = ('ext', 'tag', 'name', 'what', 'who', 'can_open', 'pitfalls')
+REQUIRED_PAGE_FIELDS = ('ext', 'tag', 'name', 'what', 'can_open', 'steps', 'check', 'problems', 'message')
 
 
 def load():
@@ -72,42 +71,66 @@ def load():
     return data
 
 
-def head(title):
-    return ('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{title} · 233VIEW 图片百科</title><style>{STYLE}</style></head><body><main>')
+def layout(title, content, note):
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(title)} · 233VIEW 图片百科</title><style>{STYLE}</style></head>
+<body><main id="top">
+<header><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✦</span>233VIEW　图片百科</a>
+<nav><a href="index.html#start">第一次看图</a><a href="index.html#formats">按格式找</a><a href="index.html#check">交付检查</a><a href="index.html#faq">常见问题</a></nav></header>
+{content}
+<footer>{e(note)}<a href="#top">回到顶部 ↑</a></footer>
+</main></body></html>
+"""
 
 
 def badge(tag):
     bg, fg = BADGE[tag]
-    return f'<span class="badge" style="background:{bg};color:{fg}"><span>{tag}</span></span>'
+    return f'<span class="badge" style="background:{bg};color:{fg}">{e(tag)}</span>'
+
+
+def steps(items):
+    rows = []
+    for item in items:
+        if isinstance(item, list):
+            title, text = item
+            rows.append(f'<li><div><h3>{e(title)}</h3><p>{e(text)}</p></div></li>')
+        else:
+            rows.append(f'<li><div>{e(item)}</div></li>')
+    return '<ol class="list">' + '\n'.join(rows) + '</ol>'
+
+
+def faq(items):
+    return '\n'.join(f'<details><summary>{e(q)}</summary><p>{e(a)}</p></details>' for q, a in items)
+
+
+def example(text):
+    return f'<aside><h3>发给设计同事的话 · 选中下文，按 Ctrl+C 复制</h3><p>{e(text)}</p></aside>'
 
 
 def index(data):
     idx = data['index']
-    cards = ''.join(
-        f'<a class="card" href="{f["ext"]}.html">{badge(f["tag"])}'
-        f'<span><b>{f["name"]}</b><i>{f["who"]}</i></span></a>'
+    cards = '\n'.join(
+        f'<a class="card" href="{e(f["ext"])}.html">{badge(f["tag"])}'
+        f'<span><b>.{e(f["ext"])}　{e(f["name"])}</b><small>{e(f["can_open"])}</small></span></a>'
         for f in data['formats'])
-    faq = ''.join(f'<dt>{item["q"]}</dt><dd>{item["a"]}</dd>' for item in idx['faq'])
-    body = (f'<h1>{idx["title"]}</h1>'
-            f'<p class="sub">{idx["sub"]}</p>'
-            f'<div class="cards">{cards}</div>'
-            f'<section><h2>{idx["faq_title"]}</h2><dl>{faq}</dl></section>'
-            f'<p class="note">{idx["note"]}</p>')
-    return head(idx['title']) + body + '</main></body></html>'
+    body = f"""<div class="hero"><span class="tag">看稿入门</span><h1>{e(idx['title'])}</h1><p>{e(idx['sub'])}</p></div>
+<section id="start"><h2>先跟着做一遍</h2>{steps(idx['start'])}</section>
+<section id="formats"><h2>按文件名末尾的后缀找教程</h2><div class="grid">{cards}</div></section>
+<section id="check"><h2>发出去之前，再核对四件事</h2>{steps(idx['checks'])}{example(idx['example'])}</section>
+<section id="faq"><h2>{e(idx['faq_title'])}</h2>{faq((q['q'], q['a']) for q in idx['faq'])}</section>"""
+    return layout(idx['title'], body, idx['note'])
 
 
 def page(data, fmt):
-    body = (f'<a class="back" href="index.html">← 返回百科</a>'
-            f'<h1 style="display:flex;align-items:center;gap:12px">{badge(fmt["tag"])}{fmt["name"]}</h1>'
-            f'<p class="sub">.{fmt["ext"]}</p>'
-            f'<section><h2>是什么</h2><p>{fmt["what"]}</p></section>'
-            f'<section><h2>谁在产生它</h2><p>{fmt["who"]}</p></section>'
-            f'<section><h2>能不能直接打开</h2><p>{fmt["can_open"]}</p></section>'
-            f'<section><h2>常见的坑</h2><p>{fmt["pitfalls"]}</p></section>'
-            f'<p class="note">{data["page_note"]}</p>')
-    return head(fmt['name']) + body + '</main></body></html>'
+    body = f"""<div class="hero"><div class="row">{badge(fmt['tag'])}<span class="tag">{e(fmt['can_open'])}</span></div>
+<h1>.{e(fmt['ext'])}　{e(fmt['name'])}</h1><p>{e(fmt['what'])}</p></div>
+<section><h2>一步一步做</h2>{steps(fmt['steps'])}</section>
+<section><h2>遇到问题，点开对应的一项</h2>{faq(fmt['problems'])}</section>
+<section><h2>完成前确认</h2><p>{e(fmt['check'])}</p>{example(fmt['message'])}</section>
+<section><nav><a href="index.html#formats">← 查其他格式</a><a href="index.html#check">发布前检查 →</a></nav></section>"""
+    return layout(fmt['name'], body, data['page_note'])
 
 
 def main():

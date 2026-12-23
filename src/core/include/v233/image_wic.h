@@ -23,7 +23,8 @@ struct Bitmap32 {
 // 从内存中的编码图（JPEG/PNG/...）解码，并按需缩放到 targetW / targetH 之内（保持比例）。
 // targetW == 0 表示不缩放。
 bool DecodeToBgra(const uint8_t* data, size_t size, uint32_t targetW, uint32_t targetH,
-                  Bitmap32& out, std::string* error = nullptr);
+                  Bitmap32& out, std::string* error = nullptr,
+                  int tiffPage = -1, int* tiffPages = nullptr);
 
 // 生成带 alpha 的 HBITMAP（32bpp，预乘 alpha），调用方负责 DeleteObject。
 HBITMAP CreateHBitmap(const Bitmap32& bmp);

@@ -1,3 +1,4 @@
+#include "cache_store.h"
 #include "mcp_control.h"
 
 #include <QCoreApplication>
@@ -105,6 +106,9 @@ void ApplyRaw(const QString& iniKey, const QString& value) {
         s.setValue(iniKey, value);
     }
     s.sync();
+    if (iniKey == QStringLiteral("cache/auto_clean_mb")) {
+        cache::Schedule(value.isEmpty() ? 512 : value.toInt());
+    }
 }
 
 bool JsonMentionsMcp(const QJsonValue& v) {

@@ -20,7 +20,8 @@ $THUMB_HANDLER = '{e357fccd-a995-4576-b01f-234630154e96}'
 # other programs' icons. Windows renders .ico thumbnails natively.
 $EXTENSIONS = @('.psd', '.psb', '.ai', '.pdf', '.eps', '.svg',
                 '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tif', '.tiff',
-                '.heic', '.heif', '.avif', '.jxr', '.wdp')
+                '.heic', '.heif', '.avif', '.jxr', '.wdp',
+                '.fbx', '.glb', '.gltf', '.obj', '.stl')
 $NAME = '233View Thumbnail Provider'
 
 Add-Type -Namespace V233 -Name Shell -MemberDefinition @'

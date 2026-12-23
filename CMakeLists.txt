@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(233View VERSION 2.1.7 LANGUAGES C CXX)
+project(233View VERSION 2.1.8 LANGUAGES C CXX)
 
 include(CTest)
 
@@ -182,6 +182,8 @@ target_link_libraries(png_probe PRIVATE windowscodecs ole32 oleaut32)
 target_link_libraries(decoder_probe PRIVATE v233_core)
 
 if(BUILD_TESTING AND WIN32)
+    add_test(NAME thumbnail_registration COMMAND ${CMAKE_COMMAND}
+        "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/registration.cmake")
     add_executable(thumb_package_logo_match_test tests/thumb_package_logo_match.cpp)
     target_link_libraries(thumb_package_logo_match_test PRIVATE bcrypt)
     add_test(NAME thumb_package_logo_match COMMAND thumb_package_logo_match_test)
@@ -230,6 +232,7 @@ if(V233_BUILD_APP)
             src/app/log.h
             src/app/image_loader.cpp
             src/app/image_loader.h
+            src/app/cache_store.cpp
             src/app/settings_data.cpp
             src/app/settings_data.h
             src/app/settings_window.cpp
@@ -277,7 +280,7 @@ if(V233_BUILD_APP)
             add_library(retry_decoder SHARED tests/retry_decoder.cpp)
             target_link_libraries(retry_decoder PRIVATE v233_decoder_api)
             set_target_properties(retry_decoder PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${test_dir}/decoders")
-            add_executable(image_routing_test tests/image_routing.cpp src/app/image_loader.cpp)
+            add_executable(image_routing_test tests/image_routing.cpp src/app/image_loader.cpp src/app/cache_store.cpp)
             set_target_properties(image_routing_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${test_dir}")
             target_include_directories(image_routing_test PRIVATE src/app)
             target_link_libraries(image_routing_test PRIVATE v233_core Qt6::Gui)
@@ -305,6 +308,7 @@ if(V233_BUILD_APP)
             src/app/image_loader.h
             src/app/open_with.cpp
             src/app/open_with.h
+            src/app/cache_store.cpp
             src/app/settings_data.cpp
             src/app/settings_data.h
             src/app/log.cpp

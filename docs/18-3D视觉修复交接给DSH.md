@@ -1,5 +1,19 @@
 # 3D 视觉修复交接（给 DSH）
 
+## 接续结论 · 2.1.8 · 2026-12-23
+
+- [当前 FBX 导入](../src/core/src/scene3d_fbx.cpp) 已按多边形面角读取位置、法线、UV。白模明暗和轮廓以 [当前光栅器](../src/core/src/scene3d_raster.cpp) 为准。旧稿中“尚未提交”的判断已过期。
+- [Shell 提供程序](../src/thumb/thumb_provider.cpp) 现在有 `PickForPath` 路径选择。本轮随项目 OBJ 和 STL 的 96 / 256 像素 DLL 调用通过。仅匿名流时 [3D 解码器](../src/decoders/scene3d/scene3d_decoder.cpp) 仍缺少必需路径。
+- 复测顺序为真实路径导入、插件输出、安装版 Explorer、便携版注册及卸载。记录实际使用的 DLL、返回码、尺寸和图片。便携版静态文件图标不能证明缩略图处理器已注册。
+- 历史两个动画 FBX 样本复测确认均无网格。2.1.8 读取匹配的同目录基础模型，两个文件的 96 和 256 像素插件、Shell DLL 调用均成功。另四个动作文件也已通过静态渲染。基础模型有一张贴图缺失。没有匹配模型时应提示补齐，动画播放不属于当前交付范围。
+
+详见 [02-项目进度](02-项目进度.md)。
+
+---
+
+<details>
+<summary>2026-12-13 修改记录、样本和复现命令（保留原编号和当时判断，展开查看）</summary>
+
 > 2026-12-13 · Codex 交接。原任务与发版约束见 [17-3D视觉打磨交接.md](17-3D视觉打磨交接.md)。
 >
 > **当前结论：人物白模的大面积斑块已修复；源码尚未提交，dist 已更新，安装版和资源管理器实际效果尚未验收。请先处理下文缩略图选取问题，再进行安装与人工验收。**
@@ -74,3 +88,5 @@ build\decoder_probe.exe --decode 'build\decoders' 'samples-3d\test.stl' 'out\dsh
 ```
 
 修复选取问题前，后两条预计报告 `no decoder claims this file`。不要把 `scene3d_probe` 出图成功视为缩略图宿主选取成功。
+
+</details>

@@ -1,3 +1,4 @@
+#include "cache_store.h"
 #include "settings_window.h"
 
 #include <iterator>
@@ -1761,17 +1762,15 @@ QWidget* SettingsWindow::buildPageCache() {
         if (i == 0) {
             auto* clear = MakeButton(c2, T("CA-2b"), "danger");
             connect(clear, &QPushButton::clicked, this, [this] {
-                const auto usage = DirUsage(Config::CacheDir() + QStringLiteral("/ai"));
+                const auto usage = cache::Usage(Config::CacheDir());
                 QString body = T("D-clear-b");
                 body = body.replace(QStringLiteral("[37]"), QString::number(usage.second));
                 body = body.replace(QStringLiteral("[128.4 MB]"), HumanSize(usage.first));
                 ConfirmDialog dlg(this, T("D-clear-t"), body, T("D-clear-ok"), true);
                 if (dlg.exec() != QDialog::Accepted) return;
-                QDir ai(Config::CacheDir() + QStringLiteral("/ai"));
-                ai.removeRecursively();
-                QDir().mkpath(ai.absolutePath());
+                const auto remaining = cache::Trim(Config::CacheDir(), 0, true);
                 refreshCacheUsage();
-                showToast(T("W-9"), true);
+                showToast(remaining == 0 ? T("CA-done") : T("CA-busy"), remaining == 0);
             });
             grid->addWidget(clear, i, 2);
         } else if (i == 1) {
@@ -1808,7 +1807,7 @@ QWidget* SettingsWindow::buildPageCache() {
         Config& c = Config::Get();
         c.cacheCapMb = cap->itemData(i).toInt();
         c.Save();
-        rebuild();
+        rebuild();  // refreshCacheUsage trims and measures on a worker.
     });
     CardLayout(c3)->addWidget(MakeRow(c3, T("CA-5"), T("CA-5d"), cap));
     if (cur == 0) {
@@ -1837,19 +1836,23 @@ void SettingsWindow::refreshCacheUsage() {
     cacheWatcher_ = new QFutureWatcher<QPair<qint64, int>>(this);
     connect(cacheWatcher_, &QFutureWatcher<QPair<qint64, int>>::finished, this, [this] {
         if (!cacheUsage_[0] || !cacheWatcher_) return;
-        const auto ai = cacheWatcher_->result();
+        const auto usage = cacheWatcher_->result();
         const auto logs = DirUsage(Config::LogDir());
         const auto fill = [](QString tmpl, qint64 bytes, int files) {
             tmpl.replace(QStringLiteral("[37]"), QString::number(files));
             tmpl.replace(QStringLiteral("[128.4 MB]"), HumanSize(bytes));
             return tmpl;
         };
-        cacheUsage_[0]->setText(fill(T("CA-2v"), ai.first, ai.second));
+        cacheUsage_[0]->setText(fill(T("CA-2v"), usage.first, usage.second));
         cacheUsage_[1]->setText(fill(T("CA-2v"), logs.first, logs.second));
-        cacheUsage_[2]->setText(HumanSize(ai.first + logs.first));
+        cacheUsage_[2]->setText(HumanSize(usage.first + logs.first));
     });
-    const QString aiDir = Config::CacheDir() + QStringLiteral("/ai");
-    cacheWatcher_->setFuture(QtConcurrent::run([aiDir] { return DirUsage(aiDir); }));
+    const QString root = Config::CacheDir();
+    const int limit = Config::Get().cacheCapMb;
+    cacheWatcher_->setFuture(QtConcurrent::run([root, limit] {
+        if (limit > 0) cache::Trim(root, qint64(limit) * 1024 * 1024);
+        return cache::Usage(root);
+    }));
 }
 
 // ----------------------------------------------------------- 05 快捷键

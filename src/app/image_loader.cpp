@@ -96,10 +96,9 @@ bool LoadViaPlugin(const QString& path, int pageIndex, QImage& image, ImageMeta&
     ctx.head = head.data();
     ctx.headSize = head.size();
     ctx.fileSize = static_cast<uint64_t>(QFileInfo(path).size());
-    // 打开 AI 默认给"全部画板总览"（page = -1）；
-    // 用户显式翻页时才用具体页号。PDF 等其它格式不受影响。
-    const bool isAi = QFileInfo(path).suffix().compare(QStringLiteral("ai"), Qt::CaseInsensitive) == 0;
-    ctx.page = (isAi && pageIndex == 0) ? -1 : pageIndex;
+    // -1 is the initial view. Only Illustrator interprets it as an overview.
+    // Explicit index 0 must always reach the first page.
+    ctx.page = pageIndex;
     ctx.targetLongest = targetLongest;
 
     v233_result result = v233::plugin::Invoke(decoder, ctx);
@@ -166,6 +165,16 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
     QImageReader reader(path);
     if (!nativeFormat.isEmpty()) reader.setDecideFormatFromContent(true);
     reader.setAutoTransform(true);
+    const QString suffix = nativeFormat.isEmpty() ? QFileInfo(path).suffix().toLower() : nativeFormat.toLower();
+    // Ask for frame count before size(). With Qt 6.8.3's TIFF handler
+    // querying size first can leave a multi-page file reporting one page.
+    const bool pages = suffix != QStringLiteral("ico") && suffix != QStringLiteral("gif") &&
+                       (suffix == QStringLiteral("tif") || suffix == QStringLiteral("tiff") ||
+                        !reader.supportsAnimation());
+    int pageCount = pages ? qMax(1, reader.imageCount()) : 1;
+    bool canReadPage = true;
+    if (pageIndex > 0 && pages)
+        canReadPage = pageIndex < pageCount && reader.jumpToImage(pageIndex);
     const QSize size = reader.size();
     if (targetLongest > 0 && size.isValid() &&
         qMax(size.width(), size.height()) > static_cast<int>(targetLongest)) {
@@ -188,7 +197,6 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
     // ICO 是一个"多尺寸容器"：reader 默认读第 1 帧，而 .ico 里第 1 帧几乎总是
     // 最小的 16×16（Windows 按尺寸升序存）。选面积最大的那帧，否则打开图标
     // 只能看到一粒芝麻。
-    const QString suffix = nativeFormat.isEmpty() ? QFileInfo(path).suffix().toLower() : nativeFormat.toLower();
     if (suffix == QStringLiteral("ico") && reader.imageCount() > 1) {
         int best = 0;
         qint64 bestArea = -1;
@@ -208,12 +216,9 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
                         .arg(reader.imageCount())
                         .arg(reader.size().width())
                         .arg(reader.size().height());
-    } else if (pageIndex > 0 && reader.imageCount() > 1) {
-        // 多页位图（多页 TIFF）：按请求页跳帧
-        reader.jumpToImage(qBound(0, pageIndex, reader.imageCount() - 1));
     }
 
-    const bool readable = reader.canRead();
+    const bool readable = canReadPage && reader.canRead();
     if (readable) image = reader.read();
     if (image.isNull()) {
         // Qt 的 imageformats 插件对某些 TIFF 变体（JPEG-in-TIFF、罕见位深、
@@ -231,7 +236,8 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
             }
         }
         v233::Bitmap32 bmp;
-        if (!raw.empty() && v233::DecodeToBgra(raw.data(), raw.size(), targetLongest, 0, bmp) &&
+        if (!raw.empty() && v233::DecodeToBgra(raw.data(), raw.size(), targetLongest, 0, bmp,
+                                                 nullptr, qMax(0, pageIndex), &pageCount) &&
             bmp.width > 0 && bmp.height > 0) {
             image = QImage(reinterpret_cast<const uchar*>(bmp.pixels.data()), int(bmp.width),
                            int(bmp.height), int(bmp.width) * 4,
@@ -252,9 +258,7 @@ bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta&
     }
     // ICO 的多个"帧"其实是同一图像的不同尺寸，不是页——按 1 页处理，
     // 否则界面会显示"1/6 页"让人以为能翻页
-    meta.pageCount = (suffix == QStringLiteral("ico"))
-                         ? 1
-                         : (reader.imageCount() > 0 ? reader.imageCount() : 1);
+    meta.pageCount = pages ? pageCount : 1;
     meta.pageIndex = qBound(0, pageIndex, meta.pageCount - 1);
     meta.loadMs = timer.elapsed();
     return true;

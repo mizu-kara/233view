@@ -41,7 +41,9 @@ if (-not $build -or $build -eq '0') { throw "V233_BUILD_ID missing from version.
 $stage = Join-Path $env:TEMP ("233view-portable-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 try {
-    Copy-Item (Join-Path $dist '*') $stage -Recurse -Force
+    # Index data is machine-local and is regenerated during registration.
+    Get-ChildItem -LiteralPath $dist | Where-Object { $_.Name -notlike 'package-logos.sha256*' } |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $stage -Recurse -Force }
 
     # helpers shipped inside the zip
     Copy-Item (Join-Path $root 'tools\register-thumb.ps1') $stage -Force

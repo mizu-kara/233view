@@ -1,44 +1,103 @@
 asset_kind,asset_name,figma_source_frame,export_name,size,format,target_path,priority,owner,status
-app_icon,App 图标 16,App & File Icons / App-16,app_16.png,16x16,PNG,resources/icons/app/app_16.png,P0,design,planned
-app_icon,App 图标 20,App & File Icons / App-20,app_20.png,20x20,PNG,resources/icons/app/app_20.png,P0,design,planned
-app_icon,App 图标 24,App & File Icons / App-24,app_24.png,24x24,PNG,resources/icons/app/app_24.png,P0,design,planned
-app_icon,App 图标 32,App & File Icons / App-32,app_32.png,32x32,PNG,resources/icons/app/app_32.png,P0,design,planned
-app_icon,App 图标 48,App & File Icons / App-48,app_48.png,48x48,PNG,resources/icons/app/app_48.png,P0,design,planned
-app_icon,App 图标 64,App & File Icons / App-64,app_64.png,64x64,PNG,resources/icons/app/app_64.png,P0,design,planned
-app_icon,App 图标 128,App & File Icons / App-128,app_128.png,128x128,PNG,resources/icons/app/app_128.png,P0,design,planned
-app_icon,App 图标 256,App & File Icons / App-256,app_256.png,256x256,PNG,resources/icons/app/app_256.png,P0,design,planned
-app_icon,App 图标打包,_Export / app,jiujiview.ico,16-256 multi,ICO,resources/app.ico,P0,design,planned
-toolbar_icon,打开,_Export / toolbar,ic_toolbar_open.svg,24x24,SVG,resources/icons/toolbar/open.svg,P0,design,planned
-toolbar_icon,适应窗口,_Export / toolbar,ic_toolbar_fit.svg,24x24,SVG,resources/icons/toolbar/fit.svg,P0,design,planned
-toolbar_icon,1:1,_Export / toolbar,ic_toolbar_actual.svg,24x24,SVG,resources/icons/toolbar/actual.svg,P0,design,planned
-toolbar_icon,缩小,_Export / toolbar,ic_toolbar_zoom-out.svg,24x24,SVG,resources/icons/toolbar/zoom-out.svg,P0,design,planned
-toolbar_icon,放大,_Export / toolbar,ic_toolbar_zoom-in.svg,24x24,SVG,resources/icons/toolbar/zoom-in.svg,P0,design,planned
-toolbar_icon,旋转 90 度,_Export / toolbar,ic_toolbar_rotate.svg,24x24,SVG,resources/icons/toolbar/rotate.svg,P0,design,planned
-toolbar_icon,上一张,_Export / toolbar,ic_toolbar_prev.svg,24x24,SVG,resources/icons/toolbar/prev.svg,P0,design,planned
-toolbar_icon,下一张,_Export / toolbar,ic_toolbar_next.svg,24x24,SVG,resources/icons/toolbar/next.svg,P0,design,planned
-toolbar_icon,上一页,_Export / toolbar,ic_toolbar_page-up.svg,24x24,SVG,resources/icons/toolbar/page-up.svg,P0,design,planned
-toolbar_icon,下一页,_Export / toolbar,ic_toolbar_page-down.svg,24x24,SVG,resources/icons/toolbar/page-down.svg,P0,design,planned
-toolbar_icon,全部画板,_Export / toolbar,ic_toolbar_artboards.svg,24x24,SVG,resources/icons/toolbar/artboards.svg,P0,design,planned
-toolbar_icon,全屏,_Export / toolbar,ic_toolbar_fullscreen.svg,24x24,SVG,resources/icons/toolbar/fullscreen.svg,P0,design,planned
-toolbar_icon,侧栏开关,_Export / toolbar,ic_toolbar_sidebar.svg,24x24,SVG,resources/icons/toolbar/sidebar.svg,P0,design,planned
-toolbar_icon,设置,_Export / toolbar,ic_toolbar_settings.svg,24x24,SVG,resources/icons/toolbar/settings.svg,P0,design,planned
-file_icon,PSD,_Export / file,file_psd.ico,16-256 multi,ICO,resources/icons/files/psd.ico,P0,design,planned
-file_icon,PSB,_Export / file,file_psb.ico,16-256 multi,ICO,resources/icons/files/psb.ico,P0,design,planned
-file_icon,AI,_Export / file,file_ai.ico,16-256 multi,ICO,resources/icons/files/ai.ico,P0,design,planned
-file_icon,PDF,_Export / file,file_pdf.ico,16-256 multi,ICO,resources/icons/files/pdf.ico,P0,design,planned
-file_icon,EPS,_Export / file,file_eps.ico,16-256 multi,ICO,resources/icons/files/eps.ico,P0,design,planned
-file_icon,SVG,_Export / file,file_svg.ico,16-256 multi,ICO,resources/icons/files/svg.ico,P0,design,planned
-file_icon,ASE (V2),_Export / file,file_ase.ico,16-256 multi,ICO,resources/icons/files/ase.ico,P2,design,planned
-file_icon,SAI (V2),_Export / file,file_sai.ico,16-256 multi,ICO,resources/icons/files/sai.ico,P2,design,planned
-file_icon,FBX (V2),_Export / file,file_fbx.ico,16-256 multi,ICO,resources/icons/files/fbx.ico,P2,design,planned
-badge_ref,角标 M 档参考图组 (cx=48),Thumbnails & Badges / M,badge_ref_{fmt}_M.png,16x16,PNG,docs/art/refs/badge_M_{fmt}.png,P0,design,planned
-badge_ref,角标 L 档参考图组 (cx=96),Thumbnails & Badges / L,badge_ref_{fmt}_L.png,25x25,PNG,docs/art/refs/badge_L_{fmt}.png,P0,design,planned
-badge_ref,角标 XL 档参考图组 (cx=256),Thumbnails & Badges / XL,badge_ref_{fmt}_XL.png,67x67,PNG,docs/art/refs/badge_XL_{fmt}.png,P0,design,planned
-badge_ref,角标实测底图 4 张,Thumbnails & Badges / Real-world,badge_on_{case}.png,actual,PNG,docs/art/refs/badge_on_{case}.png,P1,design,planned
-screen,主窗口 暗色 默认,Screens Dark / 01,screen_01_dark_default.png,1280x860,PNG,docs/art/refs/screen_01.png,P0,design,planned
-screen,主窗口 暗色 空状态,Screens Dark / 07,screen_07_dark_empty.png,1280x860,PNG,docs/art/refs/screen_07.png,P1,design,planned
-screen,主窗口 暗色 全屏,Screens Dark / 03,screen_03_dark_fullscreen.png,1280x860,PNG,docs/art/refs/screen_03.png,P1,design,planned
-screen,主窗口 暗色 多画板总览,Screens Dark / 04,screen_04_dark_artboards.png,1280x860,PNG,docs/art/refs/screen_04.png,P0,design,planned
-screen,设置 暗色,Screens Dark / 12,screen_12_dark_settings.png,720x560,PNG,docs/art/refs/screen_12.png,P1,design,planned
-screen,主窗口 浅色 默认,Screens Light / 05,screen_05_light_default.png,1280x860,PNG,docs/art/refs/screen_05.png,P0,design,planned
-screen,主窗口 浅色 全屏,Screens Light / 06,screen_06_light_fullscreen.png,1280x860,PNG,docs/art/refs/screen_06.png,P1,design,planned
+app_icon,App 图标 16,App & File Icons / App-16,app_16.png,16x16,PNG,resources/icons/app/app_16.png,P0,design,superseded
+app_icon,App 图标 20,App & File Icons / App-20,app_20.png,20x20,PNG,resources/icons/app/app_20.png,P0,design,superseded
+app_icon,App 图标 24,App & File Icons / App-24,app_24.png,24x24,PNG,resources/icons/app/app_24.png,P0,design,superseded
+app_icon,App 图标 32,App & File Icons / App-32,app_32.png,32x32,PNG,resources/icons/app/app_32.png,P0,design,superseded
+app_icon,App 图标 48,App & File Icons / App-48,app_48.png,48x48,PNG,resources/icons/app/app_48.png,P0,design,superseded
+app_icon,App 图标 64,App & File Icons / App-64,app_64.png,64x64,PNG,resources/icons/app/app_64.png,P0,design,superseded
+app_icon,App 图标 128,App & File Icons / App-128,app_128.png,128x128,PNG,resources/icons/app/app_128.png,P0,design,superseded
+app_icon,App 图标 256,App & File Icons / App-256,app_256.png,256x256,PNG,resources/icons/app/app_256.png,P0,design,superseded
+app_icon,App 图标打包,_Export / app,233view.ico,16-256 multi,ICO,resources/233view.ico,P0,design,present
+toolbar_icon,打开,_Export / toolbar,ic_toolbar_open.svg,24x24,SVG,resources/icons/toolbar/open.svg,P0,design,present
+toolbar_icon,适应窗口,_Export / toolbar,ic_toolbar_fit.svg,24x24,SVG,resources/icons/toolbar/fit.svg,P0,design,present
+toolbar_icon,1:1,_Export / toolbar,ic_toolbar_actual.svg,24x24,SVG,resources/icons/toolbar/actual.svg,P0,design,present
+toolbar_icon,缩小,_Export / toolbar,ic_toolbar_zoom-out.svg,24x24,SVG,resources/icons/toolbar/zoom-out.svg,P0,design,present
+toolbar_icon,放大,_Export / toolbar,ic_toolbar_zoom-in.svg,24x24,SVG,resources/icons/toolbar/zoom-in.svg,P0,design,present
+toolbar_icon,旋转 90 度,_Export / toolbar,ic_toolbar_rotate.svg,24x24,SVG,resources/icons/toolbar/rotate.svg,P0,design,present
+toolbar_icon,上一张,_Export / toolbar,ic_toolbar_prev.svg,24x24,SVG,resources/icons/toolbar/prev.svg,P0,design,present
+toolbar_icon,下一张,_Export / toolbar,ic_toolbar_next.svg,24x24,SVG,resources/icons/toolbar/next.svg,P0,design,present
+toolbar_icon,上一页,_Export / toolbar,ic_toolbar_page-up.svg,24x24,SVG,resources/icons/toolbar/page-up.svg,P0,design,present
+toolbar_icon,下一页,_Export / toolbar,ic_toolbar_page-down.svg,24x24,SVG,resources/icons/toolbar/page-down.svg,P0,design,present
+toolbar_icon,全部画板,_Export / toolbar,ic_toolbar_artboards.svg,24x24,SVG,resources/icons/toolbar/artboards.svg,P0,design,present
+toolbar_icon,全屏,_Export / toolbar,ic_toolbar_fullscreen.svg,24x24,SVG,resources/icons/toolbar/fullscreen.svg,P0,design,present
+toolbar_icon,侧栏开关,_Export / toolbar,ic_toolbar_sidebar.svg,24x24,SVG,resources/icons/toolbar/sidebar.svg,P0,design,present
+toolbar_icon,设置,_Export / toolbar,ic_toolbar_settings.svg,24x24,SVG,resources/icons/toolbar/settings.svg,P0,design,present
+file_icon,PSD,_Export / file,file_psd.ico,16-256 multi,ICO,resources/icons/files/psd.ico,P0,design,present
+file_icon,PSB,_Export / file,file_psb.ico,16-256 multi,ICO,resources/icons/files/psb.ico,P0,design,present
+file_icon,AI,_Export / file,file_ai.ico,16-256 multi,ICO,resources/icons/files/ai.ico,P0,design,present
+file_icon,PDF,_Export / file,file_pdf.ico,16-256 multi,ICO,resources/icons/files/pdf.ico,P0,design,present
+file_icon,EPS,_Export / file,file_eps.ico,16-256 multi,ICO,resources/icons/files/eps.ico,P0,design,present
+file_icon,SVG,_Export / file,file_svg.ico,16-256 multi,ICO,resources/icons/files/svg.ico,P0,design,present
+file_icon,ASE (V2),_Export / file,file_ase.ico,16-256 multi,ICO,resources/icons/files/ase.ico,P2,design,present
+file_icon,SAI (V2),_Export / file,file_sai.ico,16-256 multi,ICO,resources/icons/files/sai.ico,P2,design,present
+file_icon,FBX (V2),_Export / file,file_fbx.ico,16-256 multi,ICO,resources/icons/files/fbx.ico,P2,design,present
+badge_ref,角标 M 档参考图组 (cx=48),Thumbnails & Badges / M,badge_ref_{fmt}_M.png,16x16,PNG,docs/art/refs/badge_M_{fmt}.png,P0,design,reference_pending
+badge_ref,角标 L 档参考图组 (cx=96),Thumbnails & Badges / L,badge_ref_{fmt}_L.png,25x25,PNG,docs/art/refs/badge_L_{fmt}.png,P0,design,reference_pending
+badge_ref,角标 XL 档参考图组 (cx=256),Thumbnails & Badges / XL,badge_ref_{fmt}_XL.png,67x67,PNG,docs/art/refs/badge_XL_{fmt}.png,P0,design,reference_pending
+badge_ref,角标实测底图 4 张,Thumbnails & Badges / Real-world,badge_on_{case}.png,actual,PNG,docs/art/refs/badge_on_{case}.png,P1,design,reference_pending
+screen,主窗口 暗色 默认,Screens Dark / 01,screen_01_dark_default.png,1280x860,PNG,docs/art/refs/screen_01.png,P0,design,reference_pending
+screen,主窗口 暗色 空状态,Screens Dark / 07,screen_07_dark_empty.png,1280x860,PNG,docs/art/refs/screen_07.png,P1,design,reference_pending
+screen,主窗口 暗色 全屏,Screens Dark / 03,screen_03_dark_fullscreen.png,1280x860,PNG,docs/art/refs/screen_03.png,P1,design,reference_pending
+screen,主窗口 暗色 多画板总览,Screens Dark / 04,screen_04_dark_artboards.png,1280x860,PNG,docs/art/refs/screen_04.png,P0,design,reference_pending
+screen,设置 暗色,Screens Dark / 12,screen_12_dark_settings.png,720x560,PNG,docs/art/refs/screen_12.png,P1,design,reference_pending
+screen,主窗口 浅色 默认,Screens Light / 05,screen_05_light_default.png,1280x860,PNG,docs/art/refs/screen_05.png,P0,design,reference_pending
+screen,主窗口 浅色 全屏,Screens Light / 06,screen_06_light_fullscreen.png,1280x860,PNG,docs/art/refs/screen_06.png,P1,design,reference_pending
+app_icon,233view,,233view.svg,,SVG,resources/icons/app/233view.svg,,,present
+settings_icon,app-window,,app-window.svg,,SVG,resources/icons/settings/app-window.svg,,,present
+settings_icon,book-open,,book-open.svg,,SVG,resources/icons/settings/book-open.svg,,,present
+settings_icon,database,,database.svg,,SVG,resources/icons/settings/database.svg,,,present
+settings_icon,folder-open,,folder-open.svg,,SVG,resources/icons/settings/folder-open.svg,,,present
+settings_icon,info,,info.svg,,SVG,resources/icons/settings/info.svg,,,present
+settings_icon,keyboard,,keyboard.svg,,SVG,resources/icons/settings/keyboard.svg,,,present
+settings_icon,plug,,plug.svg,,SVG,resources/icons/settings/plug.svg,,,present
+settings_icon,sliders-horizontal,,sliders-horizontal.svg,,SVG,resources/icons/settings/sliders-horizontal.svg,,,present
+toolbar_icon,close,,close.svg,,SVG,resources/icons/toolbar/close.svg,,,present
+toolbar_icon,maximize,,maximize.svg,,SVG,resources/icons/toolbar/maximize.svg,,,present
+toolbar_icon,minimize,,minimize.svg,,SVG,resources/icons/toolbar/minimize.svg,,,present
+toolbar_icon,openwith,,openwith.svg,,SVG,resources/icons/toolbar/openwith.svg,,,present
+toolbar_icon,restore,,restore.svg,,SVG,resources/icons/toolbar/restore.svg,,,present
+file_icon,ai,,ai.svg,,SVG,resources/icons/files/ai.svg,,,present
+file_icon,arw,,arw.ico,,ICO,resources/icons/files/arw.ico,,,present
+file_icon,arw,,arw.svg,,SVG,resources/icons/files/arw.svg,,,present
+file_icon,ase,,ase.svg,,SVG,resources/icons/files/ase.svg,,,present
+file_icon,avif,,avif.ico,,ICO,resources/icons/files/avif.ico,,,present
+file_icon,avif,,avif.svg,,SVG,resources/icons/files/avif.svg,,,present
+file_icon,bmp,,bmp.ico,,ICO,resources/icons/files/bmp.ico,,,present
+file_icon,bmp,,bmp.svg,,SVG,resources/icons/files/bmp.svg,,,present
+file_icon,cr2,,cr2.ico,,ICO,resources/icons/files/cr2.ico,,,present
+file_icon,cr2,,cr2.svg,,SVG,resources/icons/files/cr2.svg,,,present
+file_icon,dds,,dds.ico,,ICO,resources/icons/files/dds.ico,,,present
+file_icon,dds,,dds.svg,,SVG,resources/icons/files/dds.svg,,,present
+file_icon,dng,,dng.ico,,ICO,resources/icons/files/dng.ico,,,present
+file_icon,dng,,dng.svg,,SVG,resources/icons/files/dng.svg,,,present
+file_icon,eps,,eps.svg,,SVG,resources/icons/files/eps.svg,,,present
+file_icon,fbx,,fbx.svg,,SVG,resources/icons/files/fbx.svg,,,present
+file_icon,gif,,gif.ico,,ICO,resources/icons/files/gif.ico,,,present
+file_icon,gif,,gif.svg,,SVG,resources/icons/files/gif.svg,,,present
+file_icon,heic,,heic.ico,,ICO,resources/icons/files/heic.ico,,,present
+file_icon,heic,,heic.svg,,SVG,resources/icons/files/heic.svg,,,present
+file_icon,ico,,ico.ico,,ICO,resources/icons/files/ico.ico,,,present
+file_icon,ico,,ico.svg,,SVG,resources/icons/files/ico.svg,,,present
+file_icon,jpg,,jpg.ico,,ICO,resources/icons/files/jpg.ico,,,present
+file_icon,jpg,,jpg.svg,,SVG,resources/icons/files/jpg.svg,,,present
+file_icon,jxl,,jxl.ico,,ICO,resources/icons/files/jxl.ico,,,present
+file_icon,jxl,,jxl.svg,,SVG,resources/icons/files/jxl.svg,,,present
+file_icon,jxr,,jxr.ico,,ICO,resources/icons/files/jxr.ico,,,present
+file_icon,jxr,,jxr.svg,,SVG,resources/icons/files/jxr.svg,,,present
+file_icon,nef,,nef.ico,,ICO,resources/icons/files/nef.ico,,,present
+file_icon,nef,,nef.svg,,SVG,resources/icons/files/nef.svg,,,present
+file_icon,pdf,,pdf.svg,,SVG,resources/icons/files/pdf.svg,,,present
+file_icon,png,,png.ico,,ICO,resources/icons/files/png.ico,,,present
+file_icon,png,,png.svg,,SVG,resources/icons/files/png.svg,,,present
+file_icon,psb,,psb.svg,,SVG,resources/icons/files/psb.svg,,,present
+file_icon,psd,,psd.svg,,SVG,resources/icons/files/psd.svg,,,present
+file_icon,raw,,raw.ico,,ICO,resources/icons/files/raw.ico,,,present
+file_icon,raw,,raw.svg,,SVG,resources/icons/files/raw.svg,,,present
+file_icon,sai,,sai.svg,,SVG,resources/icons/files/sai.svg,,,present
+file_icon,svg,,svg.svg,,SVG,resources/icons/files/svg.svg,,,present
+file_icon,tga,,tga.ico,,ICO,resources/icons/files/tga.ico,,,present
+file_icon,tga,,tga.svg,,SVG,resources/icons/files/tga.svg,,,present
+file_icon,tiff,,tiff.ico,,ICO,resources/icons/files/tiff.ico,,,present
+file_icon,tiff,,tiff.svg,,SVG,resources/icons/files/tiff.svg,,,present
+file_icon,webp,,webp.ico,,ICO,resources/icons/files/webp.ico,,,present
+file_icon,webp,,webp.svg,,SVG,resources/icons/files/webp.svg,,,present

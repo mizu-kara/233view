@@ -1,50 +1,45 @@
 # 233VIEW
 
-Windows 上的看图器 + 资源管理器缩略图扩展。
-大家饱受2345等流氓软件的困扰，现在我们再也不需要他们了。
-我补上系统一直缺的东西：
-**`.psd` / `.psb` / `.ai` / `.pdf` / `.eps` / `.svg` 在资源管理器里显示真实缩略图**，
-配一个能缩放、能翻页、能看全分辨率的轻量看图器。
+Windows x64 看图器和资源管理器缩略图扩展。可直接浏览设计稿、多页 PDF、常用图片和静态 3D 模型。
 
-## 功能
+**当前稳定版 [v2.1.7](https://github.com/mizu-kara/233view/releases/tag/v2.1.7)** · [更新日志](CHANGELOG.md) · [项目进度](docs/02-项目进度.md) · [全部文档](docs/README.md)
 
-- **资源管理器缩略图**：PSD/PSB 读 Photoshop 烘好的合并图像（3–130 ms），
-  AI 按画板拼总览，PDF 逐页，EPS 解内嵌预览，SVG 离屏渲染——全部 HKCU 注册，零 UAC
-- **看图器**：光标锚点缩放（10%–6400%）、拖拽平移、多页/多画板、
-  CMYK / 16/32 位、暗色主题、胶片条、五语言界面、独立设置页
-- **零依赖分发**：CRT / Qt / pdfium 全部随包，无 VC 运行时要求
-- **不联网**：无遥测、无上传，全部本地处理
+**本地候选版 2.1.8**　[新手百科](wiki/index.html) 已重写。下载链接仍指向已发布的稳定版。下文按当前源码说明。
 
-## 安装
+## 安装与使用
 
-从 [Releases](../../releases) 下载：
+从 [GitHub Releases](https://github.com/mizu-kara/233view/releases/latest) 选择一种方式。
 
-- `233View-<版本>-setup.exe` —— 双击安装（用户级，零 UAC，带卸载），设置页“检查更新”也使用这份安装包。
-- `233View-<版本>-portable.zip` —— 解压即用；`install.bat` 注册资源管理器缩略图与索引刷新任务，`uninstall.bat` 注销并可选清理用户数据。
+| 下载项 | 使用方法 |
+|---|---|
+| `233View-<版本>-setup.exe` | 按当前 Windows 用户安装，含卸载器。含 3D 缩略图。 |
+| `233View-<版本>-portable.zip` | 完整解压后运行 `233View.exe`。可选运行 `install.bat` 注册缩略图，移动目录前先运行 `uninstall.bat`。 |
+| `manifest.json` | 软件检查更新时读取，用户无需手动下载。 |
 
-发布页同时提供 `manifest.json`，其中包含版本、安装包地址、SHA-256 和更新说明。
+看图器、Qt、VC 运行库、PDFium 和解码插件随包分发。请保持目录结构完整。系统未提供的部分位图编解码器仍会影响兼容性。
 
-> 首次运行时 Windows SmartScreen 可能提示"发布者未知"——本项目暂未做代码签名
-> （开源项目常见）。点「更多信息 → 仍要运行」即可；或右键文件 → 属性 → 勾选「解除锁定」。
-> 安装程序本身不做任何网络请求。
+## 可以做什么
+
+- **设计文件**。PSD / PSB 优先读取合并图像。AI 需要 PDF 兼容数据，支持多画板总览。多页 PDF、TIFF 和 AI 可用 ↑ / ↓ 或 PgUp / PgDn 翻页，左下角显示提示，按 0 返回 AI 总览，EPS 依赖内嵌预览，SVG 由随包助手渲染。
+- **图片浏览**。支持缩放、旋转、全屏、GIF 播放和胶片条。大目录后台列举文件，优先载入可见缩略图。按 `Ctrl+E` 用已配置的编辑器打开文件。
+- **静态 3D 预览**。支持 FBX、GLB、glTF、OBJ、STL。可拖动旋转、滚轮调整距离。外部贴图和部分缩略图依赖原文件路径。只有动作的 FBX 可借用匹配的同名基础模型进行静态预览。
+- **资源管理器**。格式角标跟随文件后缀，匿名流按内容判断。打开文件时优先按实际内容解码。Windows 可能沿用旧缓存。2.1.8 两种发行包的注册清单均为 23 项，见[项目说明](docs/01-项目说明.md)。
+- **设置和 AI 客户端**。按 `Ctrl+,` 打开设置，提供五种语言、跟随系统或深色、浅色、粉色主题。内置 [MCP 服务](docs/15-MCP接入指南.md) 有十个工具，可读取图片并在确认后修改限定设置。
+
+本地看图和随包百科可离线使用。主动检查更新和打开外部链接会联网。使用 MCP 时，接入的客户端可以取得图片和元数据，数据后续处理取决于该客户端。日志可能包含本地文件路径。
 
 ## 从源码构建
 
-需要 MSVC 2022 Build Tools + Qt 6.8（msvc2022_64）：
+本次验证使用 VS 2022 Build Tools、Windows SDK、CMake、Ninja、Qt 6.8.3 MSVC x64。制作安装版另需 Inno Setup 6。构建脚本会关闭运行中的看图器并释放缩略图宿主，执行前先保存现场。
 
 ```powershell
-powershell -File tools\build.ps1           # 编译 + 组装 dist\
-powershell tools\make-portable.ps1         # 可选：打便携 zip
-powershell tools\make-installer.ps1        # 可选：打安装包（需 Inno Setup 6）
-powershell tools\make-release.ps1          # 用最新 dist 产出 setup.exe、便携 zip、manifest.json 与 SHA-256 清单
+powershell -File tools\build.ps1 -QtDir "F:\tools\Qt\6.8.3\msvc2022_64"
+ctest --test-dir build --output-on-failure
+powershell -File tools\make-release.ps1
 ```
 
-## 文档
-
-完整设计文档在 [`docs/`](docs/README.md)：项目说明、路线图、版本规划、
-美术规格、分发配置指南、AI 扩展（MCP）与更新方案。
+将 Qt 路径换成本机安装目录。详见[项目规范](docs/03-项目规范.md)和[分发指南](docs/14-分发配置指南.md)。
 
 ## 许可
 
-自有代码 [MIT](LICENSE)；第三方组件：Qt（LGPL-3.0，动态链接）、
-PDFium（BSD-3-Clause）、miniz（MIT）、ufbx（MIT），全文见程序目录 `licenses\`。
+自有代码使用 [MIT](LICENSE)。Qt、PDFium、miniz、ufbx 等第三方组件的许可见分发目录中的 `licenses\`。

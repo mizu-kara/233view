@@ -19,7 +19,7 @@ struct ImageMeta {
     QString note;         // 降级/告警说明
 };
 
-// 读取任意支持的图片。pageIndex 对多页文档有效（PDF / AI）。
+// 读取任意支持的图片。pageIndex=-1 打开默认视图，0 起为明确页号。
 // targetLongest > 0 时按该长边解码（胶片条缩略图用），0 = 原始分辨率。
 bool LoadImageFile(const QString& path, int pageIndex, QImage& image, ImageMeta& meta,
                    QString& error, uint32_t targetLongest = 0);

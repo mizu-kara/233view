@@ -171,6 +171,7 @@ void Scene::clear() {
     triangle_count = 0;
     format.clear();
     note.clear();
+    referenceMesh = false;
     missing_textures = 0;
     material_count = 0;
 }

@@ -1,3 +1,4 @@
+#include "cache_store.h"
 #include "settings_data.h"
 
 #include <QDir>
@@ -50,11 +51,7 @@ Config& Config::Get() { return g_config; }
 const Config& Config::Peek() { return g_config; }
 
 QString Config::IniPath() { return ConfigDir() + QStringLiteral("/settings.ini"); }
-QString Config::CacheDir() {
-    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
-    return (base.isEmpty() ? QDir::homePath() + QStringLiteral("/.cache") : base) +
-           QStringLiteral("/233View");
-}
+QString Config::CacheDir() { return cache::Root(); }
 // 委托给 log::Dir()：日志写哪里，设置页就显示/打开哪里。
 // 曾经这边自己用 QStandardPaths 算、那边用环境变量算，来源分叉过。
 QString Config::LogDir() { return v233::log::Dir(); }

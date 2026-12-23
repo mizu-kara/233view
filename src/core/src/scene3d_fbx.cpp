@@ -1,7 +1,6 @@
 // scene3d_fbx.cpp — FBX 适配器（ufbx）
 //
-// ufbx 默认把几何转换到 Y-up（target_axes），所以不需要自己读 up-axis；
-// 但仍要处理三个实测问题：贴图路径丢失、无材质网格、多实例。
+// 按文件声明修正朝向。只有动画的“模型@动作.fbx”可借用同目录的基础网格。
 #include "v233/scene3d.h"
 #include "v233/image_wic.h"
 
@@ -156,6 +155,48 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
         return false;
     }
 
+    // Blender/Unity split exports keep animation curves in Model@Clip.fbx
+    // and geometry in Model.fbx. Never recurse or follow an arbitrary path
+    // embedded in an animation file. Require a shared named node.
+    bool referenceMesh = false;
+    if (!scene->meshes.count) {
+        const bool hasMotion = scene->anim_curves.count != 0;
+        const size_t start = path.find_last_of(L"\\/") + 1;
+        const size_t at = path.find(L'@', start);
+        const size_t dot = path.find_last_of(L'.');
+        if (hasMotion && at != std::wstring::npos && at > start && at + 1 < dot) {
+            const std::wstring base = path.substr(0, at) + L".fbx";
+            const DWORD attrs = GetFileAttributesW(base.c_str());
+            if (attrs != INVALID_FILE_ATTRIBUTES &&
+                !(attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
+                ufbx_scene* model = ufbx_load_file(WideToUtf8(base).c_str(), &opts, &uerr);
+                if (model && model->meshes.count) {
+                    for (size_t i = 0; i < scene->nodes.count; ++i) {
+                        const auto* node = scene->nodes.data[i];
+                        if (node == scene->root_node || !node->name.length) continue;
+                        if (ufbx_find_node_len(model, node->name.data, node->name.length)) {
+                            referenceMesh = true;
+                            break;
+                        }
+                    }
+                }
+                if (referenceMesh) {
+                    ufbx_free_scene(scene);
+                    scene = model;
+                } else if (model) {
+                    ufbx_free_scene(model);
+                }
+            }
+        }
+        if (!referenceMesh) {
+            if (error) *error = hasMotion
+                ? "此 FBX 仅含动画。请将匹配的基础模型与动作放在同一文件夹，命名为 模型.fbx 和 模型@动作.fbx。"
+                : "此 FBX 没有可预览的网格。请导出包含模型的 FBX。";
+            ufbx_free_scene(scene);
+            return false;
+        }
+    }
+
     size_t slash = path.find_last_of(L"\\/");
     const std::wstring baseDir = (slash == std::wstring::npos) ? L"." : path.substr(0, slash);
 
@@ -286,10 +327,16 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
     }
 
     out.format = "FBX";
+    out.referenceMesh = referenceMesh;
 
     if (out.missing_textures > 0) {
         out.note = std::to_string(out.missing_textures) + " 张贴图未找到，已按白模显示";
     }
+    if (referenceMesh) {
+        out.note = "仅含动画，显示同目录基础模型的静态预览" +
+                   (out.note.empty() ? std::string() : " · " + out.note);
+    }
+    if (out.meshes.empty() && error) *error = "此 FBX 没有可绘制的三角面。";
     ufbx_free_scene(scene);
     return !out.meshes.empty();
 }

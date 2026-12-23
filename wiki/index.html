@@ -1,26 +1,58 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>图片百科 · 233VIEW 图片百科</title><style>
-:root { color-scheme: dark light; }
-body { margin:0; padding:40px 24px 64px; background:#1E1E20; color:#E8E8EA;
-  font:14px/1.7 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif; }
-main { max-width:760px; margin:0 auto; }
-h1 { font-size:26px; margin:0 0 4px; font-weight:600; }
-.sub { color:#A0A0A8; font-size:13px; margin:0 0 28px; }
-a { color:#4FA8F0; text-decoration:none; }
-a:hover { text-decoration:underline; }
-.cards { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 28px; }
-.card { display:flex; gap:10px; align-items:flex-start; padding:12px; border-radius:6px; background:#26262A; }
-.card:hover { background:#303036; }
-.badge { width:28px; height:28px; border-radius:6px; display:grid; place-items:center;
-  font-size:10px; font-weight:600; box-shadow:inset 0 0 0 1px rgba(255,255,255,.22); flex:0 0 28px; }
-.badge span { transform:translateY(.5px); }
-.card b { display:block; font-size:13px; font-weight:600; }
-.card i { font-style:normal; color:#A0A0A8; font-size:12px; }
-section { background:#26262A; border-radius:6px; padding:20px; margin:0 0 14px; }
-section h2 { font-size:15px; margin:0 0 10px; }
-dt { color:#A0A0A8; font-size:12px; margin-top:12px; }
-dd { margin:2px 0 0; }
-code { font-family:"Cascadia Mono",Consolas,monospace; font-size:12px; background:#1A1A1C;
-  padding:1px 5px; border-radius:4px; }
-.note { color:#A0A0A8; font-size:12px; }
-.back { display:inline-block; margin-bottom:18px; font-size:12px; }
-</style></head><body><main><h1>图片百科</h1><p class="sub">离线速查：这些格式是干什么的、谁在产生、能不能直接打开、常见的坑。</p><div class="cards"><a class="card" href="psd.html"><span class="badge" style="background:#0B1B2B;color:#3FA9F5"><span>PS</span></span><span><b>Photoshop 分层工程文件</b><i>Adobe Photoshop 保存的主文件。</i></span></a><a class="card" href="psb.html"><span class="badge" style="background:#0B1B2B;color:#3FA9F5"><span>PSB</span></span><span><b>超大尺寸的 Photoshop 工程文件</b><i>Photoshop，处理大尺寸海报、印刷稿或 3D 贴图时自动产生。</i></span></a><a class="card" href="ai.html"><span class="badge" style="background:#2E1A00;color:#FF9A00"><span>AI</span></span><span><b>Illustrator 矢量工程文件</b><i>Adobe Illustrator。</i></span></a><a class="card" href="pdf.html"><span class="badge" style="background:#B30B00;color:#FFFFFF"><span>PDF</span></span><span><b>排版与印刷的通用成品格式</b><i>几乎所有排版软件都能导出（InDesign、Word、浏览器打印…）。</i></span></a><a class="card" href="eps.html"><span class="badge" style="background:#3A3A3A;color:#D8D8D8"><span>EPS</span></span><span><b>老式印刷用的矢量封装格式</b><i>Illustrator、CorelDRAW、老式排版系统。</i></span></a><a class="card" href="svg.html"><span class="badge" style="background:#8A4200;color:#FFCE7A"><span>SVG</span></span><span><b>网页用的矢量图形</b><i>Illustrator、Figma、Inkscape、各种代码工具。</i></span></a><a class="card" href="ase.html"><span class="badge" style="background:#2A1B3D;color:#C79BFF"><span>ASE</span></span><span><b>色板文件</b><i>Photoshop、Illustrator 的「色板」导出。</i></span></a><a class="card" href="sai.html"><span class="badge" style="background:#10233D;color:#6FB8FF"><span>SAI</span></span><span><b>PaintTool SAI 的工程文件</b><i>PaintTool SAI / SAI2。</i></span></a><a class="card" href="fbx.html"><span class="badge" style="background:#00313D;color:#4FD1E0"><span>FBX</span></span><span><b>3D 模型交换格式</b><i>Blender、Maya、3ds Max、Unity、Unreal。</i></span></a></div><section><h2>看图的通用常识</h2><dl><dt>为什么同一个文件，别的软件颜色不一样？</dt><dd>多数是色彩配置（ICC）不同。233VIEW 走 Photoshop 烘好的合并图像，PSD / AI 的颜色更接近 PS。</dd><dt>为什么有的文件只能看到缩略图？</dt><dd>文件里没有合并图像，只能退回内嵌的缩略图。侧栏会写明「无合并图像」。</dd><dt>为什么 .ai 第一次打开很慢？</dt><dd>它没有 PDF 兼容数据，需要调一次 Illustrator 转换并缓存，之后就快了。</dd></dl></section><p class="note">本百科随程序离线附带，不联网。内容目前只有简体中文。</p></main></body></html>
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第一次收到设计稿，怎么检查？ · 233VIEW 图片百科</title><style>
+:root{color-scheme:light;--ink:#202126;--muted:#59606e;--edge:#dddfe5;--card:#fff;--paper:#f5f5f2;--sun:#ffe209}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.85 "Segoe UI","Microsoft YaHei UI",sans-serif;overflow-wrap:anywhere}
+main{max-width:1016px;padding:0 32px;margin:auto}header,footer,nav,.brand,.card,.row{display:flex;align-items:center;gap:14px}header,footer{justify-content:space-between;padding:22px 0;flex-wrap:wrap}footer{margin-top:44px;border-top:1px solid var(--edge);font-size:13px;color:var(--muted)}
+a{color:inherit;text-underline-offset:4px}a:hover{text-decoration-thickness:2px}a:focus-visible,summary:focus-visible{outline:3px solid #3383e4;outline-offset:3px}
+.brand{text-decoration:none;letter-spacing:.03em;font-size:15px;font-weight:700;gap:9px}.mark{background:#17181d;color:var(--sun);border-radius:9px;font-size:23px;line-height:34px;text-align:center;width:34px}
+nav{flex-wrap:wrap;font-size:14px;gap:18px}nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+.hero{border-radius:20px;padding:36px 40px;background:#222329;color:#fff}h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,36px);line-height:1.5;letter-spacing:.015em;margin:10px 0}
+.hero p{max-width:44em;color:#dcdee5}.tag{background:var(--sun);color:#1d1e24;padding:4px 10px;border-radius:5px;font-size:14px;font-weight:700}
+section{margin-top:38px}h2{font-size:23px;margin-bottom:13px;line-height:1.45}h3{font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card,.list,details,aside{background:var(--card);border:1px solid var(--edge);border-radius:14px}
+.card{text-decoration:none;padding:17px 15px;font-size:14px;line-height:1.55;align-items:flex-start}
+.card:hover{border-color:#aaa266;box-shadow:0 4px 16px #1516200c}.card b{display:block;font-size:16px}.card small{color:var(--muted);display:block;font-size:13px;margin-top:5px}
+.badge{display:inline-grid;place-items:center;min-width:46px;height:46px;border-radius:11px;font:bold 15px "Segoe UI",sans-serif}
+ol{list-style:none;padding:0;margin:0;counter-reset:steps}li{display:flex;align-items:flex-start;gap:18px;padding:18px 24px;counter-increment:steps}li+li{border-top:1px solid var(--edge)}
+li:before{content:counter(steps);background:var(--sun);color:#19191b;min-width:29px;line-height:29px;text-align:center;border-radius:50%;font-size:15px;font-weight:700}li p{color:var(--muted);margin-top:3px}
+details{padding:13px 22px;margin-bottom:10px}summary{cursor:pointer;font-weight:600}details p{color:var(--muted);padding:9px 0 5px}
+aside{padding:20px 24px;border-left:5px solid var(--sun);margin-top:20px}aside p{margin-top:6px;user-select:all}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){main{padding:0 16px}.hero{padding:24px}.grid{grid-template-columns:1fr}li{padding:16px;gap:12px}nav{gap:12px}section{margin-top:28px}.row{align-items:flex-start;flex-wrap:wrap}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#f4f4f4;--muted:#c2c5cd;--paper:#191a1e;--edge:#41434b;--card:#25262c}.hero{background:#101114}}
+@media print{header,footer,nav{display:none}body{background:white;color:black}.hero{background:white;color:black;padding:0}.hero p,li p,details p{color:black}li,aside,details{break-inside:avoid}details>p{display:block}}
+</style></head>
+<body><main id="top">
+<header><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✦</span>233VIEW　图片百科</a>
+<nav><a href="index.html#start">第一次看图</a><a href="index.html#formats">按格式找</a><a href="index.html#check">交付检查</a><a href="index.html#faq">常见问题</a></nav></header>
+<div class="hero"><span class="tag">看稿入门</span><h1>第一次收到设计稿，怎么检查？</h1><p>先看清文件，再核对内容，最后选对要发出去的那一份。跟着下面的步骤做，不需要先学设计软件。</p></div>
+<section id="start"><h2>先跟着做一遍</h2><ol class="list"><li><div><h3>把文件存到电脑</h3><p>在聊天窗口里下载原文件，放进一个新文件夹。收到 ZIP 时右键选「全部提取」，再打开解压后的文件夹。不要直接从压缩包里拖出单个模型，贴图可能还在里面。</p></div></li>
+<li><div><h3>找到文件名最后的几个字母</h3><p>例如「夏日活动_v3.pdf」，最后的 .pdf 表示文件类型。看不到后缀时，在资源管理器里点「查看 → 显示 → 文件扩展名」。也可以右键文件，选「属性」，看「文件类型」。</p></div></li>
+<li><div><h3>把文件拖进 233View</h3><p>也可以先打开 233View，按 Ctrl+O，选中文件，点「打开」。列表里看不到文件时，把文件类型换成「所有文件」。打不开就按下面的后缀找对应办法。</p></div></li>
+<li><div><h3>先看全图，再查小字</h3><p>按 F 看完整画面，按数字 1 查看原始大小。滚动鼠标滚轮放大或缩小，按 Tab 展开信息栏，看文件名和尺寸。重点核对日期、价格、二维码和活动规则。</p></div></li>
+<li><div><h3>分清翻页和换文件</h3><p>看左下角。有 ↑ ↓ 提示时，按 ↓ 看下一页，按 ↑ 回上一页。看右下角的页码，核完最后一页就停。按 ← → 会换到文件夹里的另一份文件。</p></div></li></ol></section>
+<section id="formats"><h2>按文件名末尾的后缀找教程</h2><div class="grid"><a class="card" href="psd.html"><span class="badge" style="background:#0B1B2B;color:#3FA9F5">PS</span><span><b>.psd　核对分层海报的最终画面</b><small>优先看合并图像</small></span></a>
+<a class="card" href="psb.html"><span class="badge" style="background:#0B1B2B;color:#3FA9F5">PSB</span><span><b>.psb　检查大幅海报和展板</b><small>可看合并图，大文件需要等待</small></span></a>
+<a class="card" href="ai.html"><span class="badge" style="background:#2E1A00;color:#FF9A00">AI</span><span><b>.ai　查看一组海报的不同尺寸</b><small>需要保存时包含 PDF 兼容数据</small></span></a>
+<a class="card" href="pdf.html"><span class="badge" style="background:#B30B00;color:#FFFFFF">PDF</span><span><b>.pdf　逐页检查海报或方案</b><small>直接打开，按 ↑ ↓ 翻页</small></span></a>
+<a class="card" href="eps.html"><span class="badge" style="background:#3A3A3A;color:#D8D8D8">EPS</span><span><b>.eps　确认印刷标志和旧素材</b><small>只能显示可读取的内嵌预览</small></span></a>
+<a class="card" href="svg.html"><span class="badge" style="background:#8A4200;color:#FFCE7A">SVG</span><span><b>.svg　检查网页图标和透明标志</b><small>可以看静态效果</small></span></a>
+<a class="card" href="ase.html"><span class="badge" style="background:#2A1B3D;color:#C79BFF">ASE</span><span><b>.ase　先分清是色板还是像素画</b><small>需对方导出可看的版本</small></span></a>
+<a class="card" href="sai.html"><span class="badge" style="background:#10233D;color:#6FB8FF">SAI</span><span><b>.sai　查看插画的可发布版本</b><small>需先导出 PNG 或 JPG</small></span></a>
+<a class="card" href="fbx.html"><span class="badge" style="background:#00313D;color:#4FD1E0">FBX</span><span><b>.fbx　查看模型和排查白模</b><small>静态预览，支持拖动旋转</small></span></a></div></section>
+<section id="check"><h2>发出去之前，再核对四件事</h2><ol class="list"><li><div><h3>版本对吗？</h3><p>把窗口顶部的文件名和群里最后确认的版本对一遍。名称相近时请设计确认，不要凭修改时间猜。</p></div></li>
+<li><div><h3>信息一致吗？</h3><p>对照已确认的文案，逐字看标题、价格、日期、单位和备注。用手机扫一下二维码，确认跳到正确活动。</p></div></li>
+<li><div><h3>尺寸合适吗？</h3><p>在信息栏看最终 PNG 或 JPG 的宽和高。平台要求 1080 × 1920 时，1920 × 1080 的方向就反了。不要用 PDF 的预览像素判断印刷尺寸。</p></div></li>
+<li><div><h3>发对文件了吗？</h3><p>把准备发送的文件再拖进来看一次。交给同事继续改就保留源文件，发群确认通常用 PNG 或 JPG，多页审阅用 PDF。正式上传前先看平台要求。</p></div></li></ol><aside><h3>发给设计同事的话 · 选中下文，按 Ctrl+C 复制</h3><p>第 2 页右下角的活动时间写着 6 月 18 日，确认稿是 6 月 19 日。请改完发新版 PDF，并附一张更新后的竖版 PNG，我会核对日期和二维码。</p></aside></section>
+<section id="faq"><h2>卡在哪一步？</h2><details><summary>双击后打开了别的软件，怎么用 233View 看？</summary><p>直接把文件拖进 233View，就能临时查看。想以后都用它打开，右键该文件，选择「打开方式 → 选择其他应用」，选 233View 并确认始终使用。每种后缀要单独设置。</p></details>
+<details><summary>按 ↓ 没反应，或者换成了另一张图？</summary><p>先点一下 233View 里的画面。右下角显示多页时试试 PgDn。AI 的总览里按 ↓ 进入第一块画板，按数字 0 返回。若收到的是多张独立图片，用左右键换图。GIF 会自动播放。</p></details>
+<details><summary>拿到 JPG、PNG、GIF 或 TIFF，该怎么查？</summary><p>JPG 适合照片，PNG 常用于文字和透明底素材。按 1 放大检查小字，透明底效果还要放到发布平台的底色上预览。GIF 看完整一轮动效。多页 TIFF 用上下键检查每一页。</p></details>
+<details><summary>文件能打开，为什么文件夹里只有图标？</summary><p>在资源管理器里切到大图标。便携版先把整个程序文件夹放到固定位置，再运行其中的 install.bat 注册缩略图。若用的是公司电脑且没有权限，可直接拖进看图器。</p></details>
+<details><summary>可以把文件名从 .psd 改成 .jpg 吗？</summary><p>只改名字不会转换内容。请设计同事从原软件导出一份 JPG 或 PNG。想自己修改时按 Ctrl+E 打开已配置的编辑器，另存副本，保留原稿。</p></details>
+<details><summary>画面很糊、颜色不一样，能直接发吗？</summary><p>先按 1 看最终导出图。只有缩略图、缺少贴图、颜色明显不同或文字缺失时，先暂停发布。把文件名、问题位置和期望效果发给设计，请对方从原软件核对。</p></details>
+<details><summary>想清理空间，怎样避免删掉原稿？</summary><p>按 Ctrl+, 打开设置，点「缓存」，查看「缩略图与转换缓存」旁的大小，点「清除」并确认。原文件和日志保留。下次打开文件夹时缩略图会重新生成。</p></details></section>
+<footer>233VIEW 2.1.8 · 本地帮助 · 按 Ctrl+F 搜索本页。设置 → 百科 可以再次打开。<a href="#top">回到顶部 ↑</a></footer>
+</main></body></html>

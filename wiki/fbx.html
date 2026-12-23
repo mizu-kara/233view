@@ -1,26 +1,43 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>3D 模型交换格式 · 233VIEW 图片百科</title><style>
-:root { color-scheme: dark light; }
-body { margin:0; padding:40px 24px 64px; background:#1E1E20; color:#E8E8EA;
-  font:14px/1.7 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif; }
-main { max-width:760px; margin:0 auto; }
-h1 { font-size:26px; margin:0 0 4px; font-weight:600; }
-.sub { color:#A0A0A8; font-size:13px; margin:0 0 28px; }
-a { color:#4FA8F0; text-decoration:none; }
-a:hover { text-decoration:underline; }
-.cards { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 28px; }
-.card { display:flex; gap:10px; align-items:flex-start; padding:12px; border-radius:6px; background:#26262A; }
-.card:hover { background:#303036; }
-.badge { width:28px; height:28px; border-radius:6px; display:grid; place-items:center;
-  font-size:10px; font-weight:600; box-shadow:inset 0 0 0 1px rgba(255,255,255,.22); flex:0 0 28px; }
-.badge span { transform:translateY(.5px); }
-.card b { display:block; font-size:13px; font-weight:600; }
-.card i { font-style:normal; color:#A0A0A8; font-size:12px; }
-section { background:#26262A; border-radius:6px; padding:20px; margin:0 0 14px; }
-section h2 { font-size:15px; margin:0 0 10px; }
-dt { color:#A0A0A8; font-size:12px; margin-top:12px; }
-dd { margin:2px 0 0; }
-code { font-family:"Cascadia Mono",Consolas,monospace; font-size:12px; background:#1A1A1C;
-  padding:1px 5px; border-radius:4px; }
-.note { color:#A0A0A8; font-size:12px; }
-.back { display:inline-block; margin-bottom:18px; font-size:12px; }
-</style></head><body><main><a class="back" href="index.html">← 返回百科</a><h1 style="display:flex;align-items:center;gap:12px"><span class="badge" style="background:#00313D;color:#4FD1E0"><span>FBX</span></span>3D 模型交换格式</h1><p class="sub">.fbx</p><section><h2>是什么</h2><p>网格 + 骨骼 + 动画的容器，不是二维图。</p></section><section><h2>谁在产生它</h2><p>Blender、Maya、3ds Max、Unity、Unreal。</p></section><section><h2>能不能直接打开</h2><p>本版只做格式识别与图标，不出 3D 预览。</p></section><section><h2>常见的坑</h2><p>体积大、贴图常丢；「缺贴图」不等于文件坏了。</p></section><p class="note">内容目前只有简体中文；界面语言在 设置 → 通用 里切换。</p></main></body></html>
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>查看模型和排查白模 · 233VIEW 图片百科</title><style>
+:root{color-scheme:light;--ink:#202126;--muted:#59606e;--edge:#dddfe5;--card:#fff;--paper:#f5f5f2;--sun:#ffe209}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.85 "Segoe UI","Microsoft YaHei UI",sans-serif;overflow-wrap:anywhere}
+main{max-width:1016px;padding:0 32px;margin:auto}header,footer,nav,.brand,.card,.row{display:flex;align-items:center;gap:14px}header,footer{justify-content:space-between;padding:22px 0;flex-wrap:wrap}footer{margin-top:44px;border-top:1px solid var(--edge);font-size:13px;color:var(--muted)}
+a{color:inherit;text-underline-offset:4px}a:hover{text-decoration-thickness:2px}a:focus-visible,summary:focus-visible{outline:3px solid #3383e4;outline-offset:3px}
+.brand{text-decoration:none;letter-spacing:.03em;font-size:15px;font-weight:700;gap:9px}.mark{background:#17181d;color:var(--sun);border-radius:9px;font-size:23px;line-height:34px;text-align:center;width:34px}
+nav{flex-wrap:wrap;font-size:14px;gap:18px}nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+.hero{border-radius:20px;padding:36px 40px;background:#222329;color:#fff}h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,36px);line-height:1.5;letter-spacing:.015em;margin:10px 0}
+.hero p{max-width:44em;color:#dcdee5}.tag{background:var(--sun);color:#1d1e24;padding:4px 10px;border-radius:5px;font-size:14px;font-weight:700}
+section{margin-top:38px}h2{font-size:23px;margin-bottom:13px;line-height:1.45}h3{font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card,.list,details,aside{background:var(--card);border:1px solid var(--edge);border-radius:14px}
+.card{text-decoration:none;padding:17px 15px;font-size:14px;line-height:1.55;align-items:flex-start}
+.card:hover{border-color:#aaa266;box-shadow:0 4px 16px #1516200c}.card b{display:block;font-size:16px}.card small{color:var(--muted);display:block;font-size:13px;margin-top:5px}
+.badge{display:inline-grid;place-items:center;min-width:46px;height:46px;border-radius:11px;font:bold 15px "Segoe UI",sans-serif}
+ol{list-style:none;padding:0;margin:0;counter-reset:steps}li{display:flex;align-items:flex-start;gap:18px;padding:18px 24px;counter-increment:steps}li+li{border-top:1px solid var(--edge)}
+li:before{content:counter(steps);background:var(--sun);color:#19191b;min-width:29px;line-height:29px;text-align:center;border-radius:50%;font-size:15px;font-weight:700}li p{color:var(--muted);margin-top:3px}
+details{padding:13px 22px;margin-bottom:10px}summary{cursor:pointer;font-weight:600}details p{color:var(--muted);padding:9px 0 5px}
+aside{padding:20px 24px;border-left:5px solid var(--sun);margin-top:20px}aside p{margin-top:6px;user-select:all}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){main{padding:0 16px}.hero{padding:24px}.grid{grid-template-columns:1fr}li{padding:16px;gap:12px}nav{gap:12px}section{margin-top:28px}.row{align-items:flex-start;flex-wrap:wrap}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#f4f4f4;--muted:#c2c5cd;--paper:#191a1e;--edge:#41434b;--card:#25262c}.hero{background:#101114}}
+@media print{header,footer,nav{display:none}body{background:white;color:black}.hero{background:white;color:black;padding:0}.hero p,li p,details p{color:black}li,aside,details{break-inside:avoid}details>p{display:block}}
+</style></head>
+<body><main id="top">
+<header><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✦</span>233VIEW　图片百科</a>
+<nav><a href="index.html#start">第一次看图</a><a href="index.html#formats">按格式找</a><a href="index.html#check">交付检查</a><a href="index.html#faq">常见问题</a></nav></header>
+<div class="hero"><div class="row"><span class="badge" style="background:#00313D;color:#4FD1E0">FBX</span><span class="tag">静态预览，支持拖动旋转</span></div>
+<h1>.fbx　查看模型和排查白模</h1><p>FBX 可以包含模型、骨骼或动作。模型提供形状，贴图负责表面图案。有些动作文件本身没有模型。</p></div>
+<section><h2>一步一步做</h2><ol class="list"><li><div>先把模型所在的压缩包完整解压，保留贴图和子文件夹。不要只复制 .fbx。</div></li>
+<li><div>把基础模型拖进窗口。按住鼠标左键左右拖动，看正面和背面。滚动滚轮调整远近，按 R 可以手动调整朝向。</div></li>
+<li><div>文件名像「角色@挥手.fbx」时，把「角色.fbx」也放在同一文件夹。若动作文件只有动画，程序会寻找节点匹配的基础模型，并提示当前显示的是静态参考。</div></li>
+<li><div>要验收动作，向制作方索取播放视频。要核对材质，请同时拿一张制作软件里的效果图。</div></li></ol></section>
+<section><h2>遇到问题，点开对应的一项</h2><details><summary>整个模型都是白色</summary><p>先看侧栏是否提示贴图缺失。检查贴图文件夹是否齐全、名称和位置有没有改变。纯白模型也可能还没做材质。</p></details>
+<details><summary>提示仅含动画或没有网格</summary><p>请对方补包含网格的基础 FBX。命名和节点没有匹配时不会猜测其他模型。</p></details>
+<details><summary>模型出现在列表里却看不到动作</summary><p>目前只能查看静态模型。请用制作方录制的视频核对动作节奏和变形。</p></details></section>
+<section><h2>完成前确认</h2><p>模型轮廓和方向已核对。贴图缺失、静态参考和真实动画分别记录。GLB、glTF、OBJ、STL 也可用同样的鼠标操作。</p><aside><h3>发给设计同事的话 · 选中下文，按 Ctrl+C 复制</h3><p>请把基础 FBX、动作文件和贴图目录一起打包，保持原路径，再附一段动作视频。我会分别检查模型外形和动作。</p></aside></section>
+<section><nav><a href="index.html#formats">← 查其他格式</a><a href="index.html#check">发布前检查 →</a></nav></section>
+<footer>233VIEW 2.1.8 · 本地帮助 · 想回看这份说明，按 Ctrl+, 打开设置，再点「百科」。<a href="#top">回到顶部 ↑</a></footer>
+</main></body></html>

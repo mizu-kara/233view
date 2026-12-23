@@ -88,7 +88,7 @@ Name: "showtypeoverlay"; \
 Source: "..\tools\index-package-logos.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\tools\register-icon-index-task.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\tools\clear-thumb-cache.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\dist\*"; DestDir: "{app}"; Excludes: "package-logos.sha256*"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\233View.exe"

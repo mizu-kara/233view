@@ -1,5 +1,7 @@
 # DSH 接入任务
 
+> **归档说明 · 2026-12-22 · v2.1.7**　此轮设置接入已完成。现有八个分区、五语生成表和粉色主题，复核时请看 [当前设置结构](../../../07-设置规划.md)。下文保留原任务，勿按早期六分区重新实施。
+
 在 `F:\jiujiview` 中实现 233VIEW 设置窗口。先读同目录的 `README.md`、`frames.json` 及 `spec/`，用 `figma/` 内 12 张画板复核深浅两套。项目当前构建使用 C++20、Qt Widgets 6.8.3 和 MSVC 2022。动代码前复核 `build/CMakeCache.txt` 与 `CMakeLists.txt`。第三方 API 先查 Context7 对应版本，必要时查官方文档或本地 Qt 头文件。
 
 1. 从 `src/app/main.cpp` 的 `showSettings()` 替换现有占位菜单，保留工具栏按钮和 `Ctrl+,`。设置是独立非模态窗口，复用已打开实例并提到前台。沿用 Windows 标题栏、`src/app/ui/theme.*`、`src/app/ui/tokens.h` 和 `resources/233view.qrc`。新增源码加入 CMake 的 `233View` 目标。

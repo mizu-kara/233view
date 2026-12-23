@@ -1,6 +1,22 @@
 param([string]$Directory = $PSScriptRoot)
 $ErrorActionPreference = 'Stop'
 $hashes = New-Object 'System.Collections.Generic.List[string]'
+# Get-FileHash may be unavailable in the Windows PowerShell environment
+# inherited by the installer. Use the framework stream API in all hosts.
+function Add-PackageLogoDigest([string]$Path) {
+    $stream = $null
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        if ($stream.Length -eq 0 -or $stream.Length -gt 1MB) { return }
+        $bytes = $sha.ComputeHash($stream)
+        [void]$hashes.Add([BitConverter]::ToString($bytes).Replace('-', ''))
+    } catch {
+        Write-Verbose "Skipped unreadable icon: $_"
+    } finally {
+        if ($stream) { $stream.Dispose() }
+    }
+}
+$sha = [Security.Cryptography.SHA256]::Create()
 $packages = @()
 $packageLookupError = $null
 $associationScanError = $null
@@ -53,8 +69,7 @@ foreach ($pkg in $packages) {
             $stem = [IO.Path]::GetFileNameWithoutExtension($path)
             Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($path)) -File -Filter "$stem*.png" -ErrorAction SilentlyContinue |
                 Where-Object { ($_.BaseName -eq $stem -or $_.BaseName.StartsWith("$stem.")) -and $_.Length -le 1MB } |
-                Get-FileHash -Algorithm SHA256 -ErrorAction SilentlyContinue |
-                ForEach-Object { [void]$hashes.Add($_.Hash) }
+                ForEach-Object { Add-PackageLogoDigest $_.FullName }
         }
     } catch { Write-Verbose $_ }
 }
@@ -123,16 +138,35 @@ try {
         }
         foreach ($asset in $assets) {
             $associationAssets++
-            Get-FileHash -LiteralPath $asset -Algorithm SHA256 -ErrorAction SilentlyContinue |
-                ForEach-Object { [void]$hashes.Add($_.Hash) }
+            Add-PackageLogoDigest $asset
         }
     }
 } catch { $associationScanError = "$_" }
+$sha.Dispose()
 if ($hashes.Count -eq 0) {
     $detail = if ($packageLookupError) { " AppX enumeration failed: $packageLookupError" } else { '' }
     $detail += " Association scan: matches=$associationMatches locations=$associationLocations dirs=$associationDirs assets=$associationAssets error=$associationScanError"
     throw "No package logos found.$detail"
 }
 $target = Join-Path $Directory 'package-logos.sha256'
-$hashes | Sort-Object -Unique | Set-Content -LiteralPath "$target.tmp" -Encoding ascii
-Move-Item -LiteralPath "$target.tmp" -Destination $target -Force
+# An installer, viewer and scheduled task can overlap. Never expose a
+# partial file, overwrite another writer's temporary file or drop a good
+# index on a transient sharing violation.
+$temp = "$target.$([Guid]::NewGuid().ToString('N')).tmp"
+try {
+    $unique = [string[]]@($hashes | Sort-Object -Unique)
+    [IO.File]::WriteAllLines($temp, $unique, [Text.Encoding]::ASCII)
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            if ([IO.File]::Exists($target)) { [IO.File]::Replace($temp, $target, [NullString]::Value) }
+            else { [IO.File]::Move($temp, $target) }
+            break
+        } catch {
+            if ($attempt -ge 5) { throw }
+            Start-Sleep -Milliseconds (100 * $attempt)
+        }
+    }
+    Write-Output "Package logo index: $($unique.Count) digests"
+} finally {
+    if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+}

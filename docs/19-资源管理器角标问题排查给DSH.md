@@ -1,4 +1,37 @@
-# 233View 2.0.8 副屏任务栏角标修复记录
+# 233VIEW 资源管理器与应用图标排查
+
+## 2.1.8 角标排查顺序 · 2026-12-23
+
+| 看到的现象 | 先核对什么 |
+|---|---|
+| 普通图片显示意外的格式名 | 显示完整扩展名，核对文件内容与流名称。2.1.6 起解码与角标分离。2.1.7 进一步修复原生位图被插件误认、数据不足和 WIC 回退 |
+| 同一文件在大视图中角标偏大或消失 | 以实际绘制图像短边计算，低于 40 px 跳过。样式与例外见 [角标说明](art/badge-requests.md) |
+| 应用图标出现 PNG 字样 | 对照 [索引脚本](../tools/index-package-logos.ps1) 和 [匹配实现](../src/thumb/thumb_provider.cpp)。至多 1 MiB 的 PNG 按完整 SHA-256 匹配。逐字节相同的副本也会豁免 |
+| 标签上还有程序小图标 | 检查 Windows 的 `ShowTypeOverlay`。这项影响当前用户所有类型，操作前记录原值 |
+| 升级后只有旧文件显示错误 | 用新路径和直接加载的 DLL 作对照，再核对旧宿主与缓存迁移标记。避免默认清空全系统缓存 |
+
+### 索引与升级
+
+[安装器](../installer/233view.iss) 在符合升级条件且缺少 v3 标记时安排一次旧缓存迁移，涉及 thumbcache、iconcache 和 Explorer 重启。检查 `%LOCALAPPDATA%\233View\cache-migration-package-icon-badge-v3.done` 及 `233View Package Logo Index` 计划任务。索引文件为 `package-logos.sha256`。
+
+2.1.7 本机升级时首次索引返回 1，单独重跑后成功。旧安装日志没有异常正文。此次从相同工作环境启动隐藏的 Windows PowerShell，旧脚本两次复现找不到 `Get-FileHash`。2.1.8 改为直接计算文件流摘要，每次使用独立临时文件，替换被占用时有限重试。两次并发运行均成功，输出与原来的 2,565 条记录一致。安装包和便携包均排除构建机自己的摘要文件。
+
+### 最小验证
+
+```powershell
+ctest --test-dir build --output-on-failure
+Get-ScheduledTask -TaskName '233View Package Logo Index'
+powershell -File tools\verify-thumb.ps1 -Path "C:\Samples\sample.png" -Save "preview.png"
+```
+
+替换为真实样本路径。分别检查小图、透明图、错后缀、匿名流、已索引 Logo 和一张未索引 PNG，再在资源管理器列表、详情和副屏任务栏实看。自动化通过不能代替实际桌面验收。
+
+详见 [02-项目进度](02-项目进度.md)。
+
+---
+
+<details>
+<summary>2.0.8 至 2.1.3 历史复现与处置（保留原编号和当时判断，展开查看）</summary>
 
 > 本文 2026-12-18 至 2026-12-21 中段的“待验收/未交付”段落是排障过程记录，已被 2.1.3 最终实现取代；最终修复与验证见文末“2026-12-21：2.1.3 发布包修复与验收”。
 
@@ -124,3 +157,5 @@
 - 同时修复 2.1.5 本机/用户升级后角标不刷新：2.1.4/2.1.5 已写过 v2 marker，2.1.5 安装不再清 `iconcache`。2.1.6 将迁移 marker 升为 `package-icon-badge-v3`，从 2.1.2–2.1.5 升级会再清一次 thumbcache+iconcache 并重启 Explorer，全新/同版本修复不重复。
 - 回归：PNG 元数据含 `<svg` 的 `.png`：内容探针返回原生位图（空插件），看图器加载为 `PNG 256x177`；实际 SVG 文本命名为 `.png`：内容探针选中 `svg`，decoder_probe 解码 10x10 SVG 成功；缩略图角标仍按后缀输出 PNG（旧 2.1.4 为 689 SVG 像素/0 PNG，新 2.1.6 为 738 PNG 像素/0 SVG）。
 - 边界：格式探测仅用于打开/解码；防呆角标永远代表文件名后缀，不承诺展示真实编码格式。真正后缀错误的文件可能“角标显示 PNG、打开内容却是 SVG”，这是刻意解耦。
+
+</details>

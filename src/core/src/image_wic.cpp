@@ -45,7 +45,7 @@ void SetError(std::string* error, const char* text) {
 }  // namespace
 
 bool DecodeToBgra(const uint8_t* data, size_t size, uint32_t targetW, uint32_t targetH,
-                  Bitmap32& out, std::string* error) {
+                  Bitmap32& out, std::string* error, int tiffPage, int* tiffPages) {
     out = Bitmap32{};
     if (!data || size == 0) {
         SetError(error, "empty input");
@@ -78,7 +78,17 @@ bool DecodeToBgra(const uint8_t* data, size_t size, uint32_t targetW, uint32_t t
     // 多页 TIFF 各页通常同尺寸，取最大页对缩略图也无害。
     UINT frameIndex = 0;
     UINT frameCount = 0;
-    if (SUCCEEDED(decoder->GetFrameCount(&frameCount)) && frameCount > 1) {
+    GUID container{};
+    const bool multi = SUCCEEDED(decoder->GetFrameCount(&frameCount)) && frameCount > 1;
+    if (multi && tiffPage >= 0 && SUCCEEDED(decoder->GetContainerFormat(&container)) &&
+        IsEqualGUID(container, GUID_ContainerFormatTiff)) {
+        if (frameCount > INT_MAX || UINT(tiffPage) >= frameCount) {
+            SetError(error, "invalid TIFF page");
+            return false;
+        }
+        if (tiffPages) *tiffPages = int(frameCount);
+        frameIndex = UINT(tiffPage);
+    } else if (multi) {
         ULONGLONG bestArea = 0;
         for (UINT i = 0; i < frameCount; ++i) {
             ComPtr<IWICBitmapFrameDecode> probe;

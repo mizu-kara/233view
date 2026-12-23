@@ -64,6 +64,7 @@ struct Scene {
 
     // 元信息，直接进状态栏
     std::string format;          // "FBX" / "GLTF" / "OBJ" / "STL"
+    bool referenceMesh = false;  // Animation-only FBX using a sibling model
     std::string note;            // 缺贴图等提示（UTF-8）
     int missing_textures = 0;
     int material_count = 0;

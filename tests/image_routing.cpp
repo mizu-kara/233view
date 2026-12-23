@@ -10,6 +10,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include "image_loader.h"
+#include "cache_store.h"
+#include <QDateTime>
+#include <QDir>
 #include "v233/decoder_registry.h"
 
 using Microsoft::WRL::ComPtr;
@@ -93,6 +96,26 @@ int main(int argc, char** argv) {
     CHECK(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
     QTemporaryDir temp(app.applicationDirPath() + "/fixtures-XXXXXX");
     CHECK(temp.isValid());
+    // Cache cleanup uses a private directory. User content and settings
+    // must survive automatic and manual cleanup.
+    CHECK(QDir(temp.path()).mkdir("thumbs") && QDir(temp.path()).mkdir("ai"));
+    const auto oldest = temp.filePath("ai/1234567890abcdef.ai");
+    const auto recent = temp.filePath("thumbs/0123456789abcdef0123456789abcdef.png");
+    const auto source = temp.filePath("ai/poster.ai");
+    Write(source, "user");
+    Write(oldest, QByteArray(40, 'a'));
+    Write(recent, QByteArray(80, 'b'));
+    QFile old(oldest);
+    CHECK(old.open(QIODevice::ReadWrite));
+    CHECK(old.setFileTime(QDateTime::currentDateTimeUtc().addDays(-2), QFileDevice::FileModificationTime));
+    old.close();
+    CHECK(v233::cache::Usage(temp.path()).second == 2);
+    CHECK(v233::cache::Trim(temp.path(), 0) == 120);
+    CHECK(v233::cache::Trim(temp.path(), 120) == 120);
+    CHECK(v233::cache::Trim(temp.path(), 100) == 80);
+    CHECK(!QFile::exists(oldest) && QFile::exists(recent));
+    CHECK(v233::cache::Trim(temp.path(), 0, true) == 0);
+    CHECK(QFile::exists(source) && !QFile::exists(recent));
     const auto originalPaths = QCoreApplication::libraryPaths();
     QCoreApplication::setLibraryPaths({temp.path()});
     QImage png(100, 100, QImage::Format_ARGB32);
@@ -113,6 +136,30 @@ int main(int argc, char** argv) {
         "00008c0000001501030001000000030000001601040001000000020000001701040001000000"
         "0c0000001c010300010000000100000000000000080008000800ff0000ff0000ff0000ff0000"));
     Open(tiff, "TIFF");
+    // Append a second TIFF directory with a distinct blue page. WIC must
+    // honor explicit page selection even when the Qt TIFF plugin is absent.
+    QFile single(tiff);
+    CHECK(single.open(QIODevice::ReadOnly));
+    auto multi = single.readAll();
+    single.close();
+    CHECK(multi.size() == 152);
+    auto second = multi.mid(8);
+    multi[130] = char(152);  // next IFD
+    second[34] = char(22); second[35] = 1;  // BitsPerSample, 134 + 144
+    second[70] = char(28); second[71] = 1;  // StripOffsets, 140 + 144
+    second.replace(132, 12, QByteArray::fromHex("0000ff0000ff0000ff0000ff"));
+    Write(tiff, multi + second);
+    auto checkPages = [&] {
+        for (int i : {0, 1, 0}) {
+            QImage page;
+            ImageMeta meta;
+            QString error;
+            CHECK(LoadImageFile(tiff, i, page, meta, error, 256));
+            CHECK(meta.pageCount == 2 && meta.pageIndex == i);
+            CHECK(page.pixelColor(0, 0) == (i ? QColor(Qt::blue) : QColor(Qt::red)));
+        }
+    };
+    checkPages();
     Open(file, "PNG");
     Open(wrong, "PNG");
     Open(vector, "SVG");
@@ -142,6 +189,7 @@ int main(int argc, char** argv) {
     Badge(factory.Get(), retry, 384, green, 384);
     factory.Reset();
     QCoreApplication::setLibraryPaths(originalPaths);
+    checkPages();  // Also cover the installed Qt TIFF handler, if available.
     // Optional read-only sweep over local PNG collections, using the viewer loader.
     for (const QString& folder : app.arguments().mid(1)) {
         const QDir dir(folder);

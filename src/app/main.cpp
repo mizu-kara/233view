@@ -6,6 +6,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "cache_store.h"
 #include <windows.h>
 #include <windowsx.h>
 #include <dwmapi.h>
@@ -273,6 +274,7 @@ public:
         // 窗口/任务栏图标：用打包进去的黑底黄星
         setWindowIcon(QIcon(v233::ui::AppPixmap(64)));
         buildUi();
+        retranslate();
         applyTheme();
         setEmptyMode(true);
         resize(dim::size_window_default_width, dim::size_window_default_height);
@@ -306,6 +308,11 @@ public:
             QTimer::singleShot(600, this, [this, pct] { showZoomHud(pct / 100.0); });
         }
 
+        cacheTimer_.setSingleShot(true);
+        connect(&cacheTimer_, &QTimer::timeout, this, [] {
+            v233::cache::Schedule(v233::cfg::Config::Get().cacheCapMb);
+        });
+        cacheTimer_.start(1800);
         // 本机状态通道：接受 233View.Mcp 的连接，设置页显示连接状态
         v233::agentpipe::StartServer();
         v233::agentpipe::SetSettingsChangedHook([this] {
@@ -371,7 +378,7 @@ public:
         DwmSetWindowAttribute(hwnd, 19 /*旧值，兼容 1809*/, &dark, sizeof(dark));
     }
 
-    void loadPath(const QString& path, int pageIndex = 0) {
+    void loadPath(const QString& path, int pageIndex = -1) {
         if (path.isEmpty()) return;
         stopAnimation();
         v233::log::Info(QStringLiteral("load"),
@@ -393,7 +400,7 @@ public:
                     meta_.layerCount = int(scene3d_.meshes.size());
                     meta_.note = QString::fromStdString(scene3d_.note);
                     currentNote_ = meta_.note;
-                    boundsHint_.clear();
+                    boundsHint_ = scene3d_.referenceMesh ? currentNote_ : QString();
                     if (edgeOverlay_) edgeOverlay_->clearCenter();
                     setEmptyMode(false);  // 关键：切到画布页，否则一直显示空状态
                     updateFileLabel();
@@ -415,9 +422,8 @@ public:
                                     QStringLiteral("已进入 3D 视图 %1").arg(path));
                     return;
                 }
-            } else {
-                leave3DMode();
             }
+            leave3DMode();
         }
 
         // 解码是同步的，大文件会卡住主线程。只对预估慢的文件挂「正在解码」，
@@ -771,7 +777,24 @@ public:
         refreshSidebar();
     }
 
+    void updatePageHint() {
+        using v233::i18n::T;
+        const bool multi = !current_.isEmpty() && pageCount_ > 1;
+        const bool boards = multi && meta_.formatName == QStringLiteral("AI");
+        pageUpAct_->setEnabled(multi);
+        pageDownAct_->setEnabled(multi);
+        artboardsAct_->setEnabled(boards);
+        pageHint_->setText(multi ? T(boards ? "KS-turn-boards" : "KS-turn-pages") : QString());
+        pageHint_->setVisible(multi);
+    }
+
     void updateFileLabel() {
+        updatePageHint();
+        if (fileLabel_->objectName() != QStringLiteral("StatusInfo")) {
+            fileLabel_->setObjectName(QStringLiteral("StatusInfo"));
+            fileLabel_->style()->unpolish(fileLabel_);
+            fileLabel_->style()->polish(fileLabel_);
+        }
         // 文件名已经放在工具栏，状态栏左侧只留提示/错误，避免两处重复
         if (current_.isEmpty()) {
             fileLabel_->clear();
@@ -783,17 +806,9 @@ public:
 
     void stepPage(int delta) {
         if (current_.isEmpty() || pageCount_ <= 1) return;
-        int next;
-        if (pageIndex_ < 0) {
-            next = (delta > 0) ? 0 : pageCount_ - 1;
-        } else {
-            next = pageIndex_ + delta;
-            if (next >= pageCount_) {
-                next = -1;
-            } else if (next < 0) {
-                next = pageCount_ - 1;
-            }
-        }
+        // Wrap pages in both directions. The AI overview is a separate view (0).
+        const int next = pageIndex_ < 0 ? (delta > 0 ? 0 : pageCount_ - 1)
+                                        : (pageIndex_ + delta + pageCount_) % pageCount_;
         loadPath(current_, next);
     }
 
@@ -904,7 +919,7 @@ private:
         content_->installEventFilter(this);
         if (canvas_) canvas_->installEventFilter(this);
         connect(edgeOverlay_, &v233::EdgeOverlay::retryRequested, this, [this] {
-            if (!current_.isEmpty()) loadPath(current_, qMax(0, pageIndex_));
+            if (!current_.isEmpty()) loadPath(current_, pageIndex_);
         });
         connect(edgeOverlay_, &v233::EdgeOverlay::browseRequested, this,
                 [this] { openFileDialog(); });
@@ -1133,13 +1148,11 @@ private:
         addSeparator();
 
         pageUpAct_ = addTool(tr("上一页"));
-        pageUpAct_->setShortcut(QKeySequence(Qt::Key_PageUp));
-        pageUpAct_->setToolTip(tr("上一页 (PgUp)"));
+        pageUpAct_->setShortcuts({QKeySequence(Qt::Key_Up), QKeySequence(Qt::Key_PageUp)});
         connect(pageUpAct_, &QAction::triggered, this, [this] { stepPage(-1); });
 
         pageDownAct_ = addTool(tr("下一页"));
-        pageDownAct_->setShortcut(QKeySequence(Qt::Key_PageDown));
-        pageDownAct_->setToolTip(tr("下一页 (PgDn)"));
+        pageDownAct_->setShortcuts({QKeySequence(Qt::Key_Down), QKeySequence(Qt::Key_PageDown)});
         connect(pageDownAct_, &QAction::triggered, this, [this] { stepPage(1); });
 
         artboardsAct_ = addTool(tr("全部画板"));
@@ -1509,6 +1522,7 @@ private:
 
     void buildStatusBar() {
         fileLabel_ = new QLabel(this);
+        fileLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         infoLabel_ = new QLabel(this);
         infoLabel_->setObjectName(QStringLiteral("StatusInfo"));
         zoomLabel_ = new QLabel(this);
@@ -1516,6 +1530,9 @@ private:
         zoomLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         zoomLabel_->setMinimumWidth(90);
 
+        pageHint_ = new QLabel(this);
+        pageHint_->setObjectName(QStringLiteral("StatusInfo"));
+        statusBar()->addWidget(pageHint_);
         statusBar()->addWidget(fileLabel_, 1);
         statusBar()->addPermanentWidget(infoLabel_);
         statusBar()->addPermanentWidget(zoomLabel_);
@@ -1597,6 +1614,7 @@ private:
     }
 
     void showLoadError(const QString& path, const QString& error) {
+        pageHint_->hide();
         fileLabel_->setObjectName(QStringLiteral("StatusError"));
         fileLabel_->setText(tr("%1 · 打不开：%2").arg(QFileInfo(path).fileName(), error));
         fileLabel_->style()->unpolish(fileLabel_);
@@ -1751,6 +1769,7 @@ private:
         if (!disk.isEmpty()) {
             QPixmap cached(disk);
             if (!cached.isNull()) {
+                v233::cache::Touch(disk);
                 stripCache_.insert(key, new QPixmap(cached), 1);
                 return cached;
             }
@@ -1760,13 +1779,14 @@ private:
         QImage img;
         ImageMeta meta;
         QString err;
-        LoadImageFile(path, 0, img, meta, err, dim::size_filmstrip_thumb);
+        LoadImageFile(path, -1, img, meta, err, dim::size_filmstrip_thumb);
         const QPixmap pm = QPixmap::fromImage(img);
 
         // 3) 落盘（失败就算了，不影响显示）
         if (!disk.isEmpty() && !pm.isNull()) {
             QDir().mkpath(QFileInfo(disk).absolutePath());
-            pm.save(disk, "PNG");
+            if (pm.save(disk, "PNG") && !cacheTimer_.isActive())
+                cacheTimer_.start(3000);
         }
 
         // 返回空的也要缓存：坏文件不该每次切换都重试
@@ -1776,11 +1796,11 @@ private:
 
     // 缓存文件路径：%LOCALAPPDATA%\233View\thumbs\<md5>.png
     static QString ThumbCachePath(const QString& key) {
-        const QString base = qEnvironmentVariable("LOCALAPPDATA");
+        const QString base = v233::cache::Root();
         if (base.isEmpty()) return QString();
         const QByteArray hash =
             QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Md5).toHex();
-        return base + QStringLiteral("/233View/thumbs/") + QString::fromLatin1(hash) +
+        return base + QStringLiteral("/thumbs/") + QString::fromLatin1(hash) +
                QStringLiteral(".png");
     }
 
@@ -1964,7 +1984,7 @@ private:
             v233::ShortcutGroup g;
             g.titleId = QStringLiteral("KS-g3");
             g.rows.push_back({QStringLiteral("KS-a8"), key(prevAct_)});
-            g.rows.push_back({QStringLiteral("KS-a9"), key(pageUpAct_)});
+            g.rows.push_back({QStringLiteral("KS-a9"), QStringLiteral("↑ / ↓   ·   PgUp / PgDn")});
             g.rows.push_back({QStringLiteral("KS-a10"), key(artboardsAct_)});
             groups.push_back(g);
         }
@@ -1990,8 +2010,11 @@ private:
         if (fullAct_) fullAct_->setText(T("KS-a6"));
         if (prevAct_) prevAct_->setText(T("KS-a8"));
         if (nextAct_) nextAct_->setText(T("KS-a8"));
-        if (pageUpAct_) pageUpAct_->setText(T("KS-a9"));
-        if (pageDownAct_) pageDownAct_->setText(T("KS-a9"));
+        pageUpAct_->setText(T("KS-prev-page"));
+        pageUpAct_->setToolTip(T("KS-prev-page") + QStringLiteral(" (↑ / PgUp)"));
+        pageDownAct_->setText(T("KS-next-page"));
+        pageDownAct_->setToolTip(T("KS-next-page") + QStringLiteral(" (↓ / PgDn)"));
+        updatePageHint();
         if (artboardsAct_) artboardsAct_->setText(T("KS-a10"));
         if (sidebarAct_) sidebarAct_->setText(T("KS-a11"));
         if (settingsAct_) {
@@ -2002,6 +2025,7 @@ private:
         if (emptySub_) emptySub_->setText(T("E-2"));
     }
 
+    QTimer cacheTimer_;
     CanvasWidget* canvas_ = nullptr;
     QStackedWidget* content_ = nullptr;
     QWidget* sidebar_ = nullptr;
@@ -2059,6 +2083,7 @@ private:
     QAction* settingsAct_ = nullptr;
     QAction* openWithAct_ = nullptr;
 
+    QLabel* pageHint_ = nullptr;
     QLabel* fileLabel_ = nullptr;
     QLabel* infoLabel_ = nullptr;
     QLabel* zoomLabel_ = nullptr;
