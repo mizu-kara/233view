@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+struct v233_source;
+
 namespace v233 {
 
 // 指定 pdfium.dll 所在目录。shell 扩展在 dllhost 里跑，必须显式告诉它自己的目录。
@@ -48,6 +50,10 @@ PdfRender PdfRenderPage(const std::wstring& path, int pageIndex, uint32_t target
 // 同上，但输入是内存中的文件数据（shell 扩展拿到的是 IStream，不是路径）
 PdfRender PdfRenderPageFromMemory(const uint8_t* data, size_t size, int pageIndex,
                                   uint32_t targetLongest);
+
+// Borrow a seekable byte source for one synchronous thumbnail render.
+PdfRender PdfRenderFromSource(const v233_source& source, uint32_t size, int pageIndex,
+                              uint32_t targetLongest, int maxPages);
 
 // 把所有页（AI 的多个画板）按网格拼成一张图，长边约 targetLongest 像素。
 // maxPages 限制单次参与拼合的页数，避免超大文档把缩略图拖慢。

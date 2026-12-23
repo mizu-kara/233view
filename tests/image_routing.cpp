@@ -18,6 +18,8 @@
 using Microsoft::WRL::ComPtr;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); std::exit(1); } } while (0)
 
+#include "large_stream.h"
+
 static void Write(const QString& path, const QByteArray& data) {
     QFile file(path);
     CHECK(file.open(QIODevice::WriteOnly));
@@ -325,8 +327,9 @@ int main(int argc, char** argv) {
         }
         std::puts("PASS: 5 self-contained model streams x 2 sizes");
     }
-    factory.Reset();
     QCoreApplication::setLibraryPaths(originalPaths);
+    large_stream::Run(factory.Get());
+    factory.Reset();
     checkPages();  // Also cover the installed Qt TIFF handler, if available.
     // Optional read-only sweep over local PNG collections, using the viewer loader.
     for (const QString& folder : app.arguments().mid(1)) {

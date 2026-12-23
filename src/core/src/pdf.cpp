@@ -1,5 +1,6 @@
 // pdf.cpp — PDF / AI 渲染与 EPS 预览块解码
 #include "v233/pdf.h"
+#include "v233_decoder.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -30,10 +31,18 @@ struct FS_SIZEF {
 constexpr int kFPDFBitmapBGRA = 4;
 constexpr int kFPDFAnnot = 0x01;
 
+// Same layout and calling conventions as FPDF_FILEACCESS (fpdfview.h).
+struct FileAccess {
+    unsigned long length;
+    int (*getBlock)(void*, unsigned long, unsigned char*, unsigned long);
+    void* param;
+};
+
 struct PdfApi {
     HMODULE module = nullptr;
     void(__stdcall* InitLibrary)() = nullptr;
     FPDF_DOCUMENT(__stdcall* LoadMemDocument)(const void*, int, const char*) = nullptr;
+    FPDF_DOCUMENT(__stdcall* LoadCustomDocument)(FileAccess*, const char*) = nullptr;
     void(__stdcall* CloseDocument)(FPDF_DOCUMENT) = nullptr;
     int(__stdcall* GetPageCount)(FPDF_DOCUMENT) = nullptr;
     FPDF_PAGE(__stdcall* LoadPage)(FPDF_DOCUMENT, int) = nullptr;
@@ -107,8 +116,9 @@ void DoInit() {
             continue;
         }
 
-        // 可选导出：对象遍历只在「画板外内容探测」里用。
-        // 拿不到不影响渲染，只是那片探测退回到 Illustrator。
+        // Optional features. Existing memory-based rendering remains available
+        // when a different PDFium build lacks the custom-input API.
+        Resolve(mod, "FPDF_LoadCustomDocument", api.LoadCustomDocument);
         Resolve(mod, "FPDFPage_CountObjects", api.PageCountObjects);
         Resolve(mod, "FPDFPage_GetObject", api.PageGetObject);
         Resolve(mod, "FPDFPageObj_GetBounds", api.PageObjGetBounds);
@@ -244,7 +254,8 @@ bool PdfGetInfoFromMemory(const uint8_t* data, size_t size, PdfPageInfo& info,
 
 // 前向声明（实现放在本文件后面）
 static PdfRender RenderCore(const uint8_t* data, size_t size, int firstPage, int lastPage,
-                            uint32_t targetLongest, bool allPages, int maxPages = 24);
+                            uint32_t targetLongest, bool allPages, int maxPages = 24,
+                            FileAccess* access = nullptr);
 static bool RenderPagePixels(void* doc, int index, uint32_t width, uint32_t height,
                              std::vector<uint8_t>& out);
 
@@ -364,11 +375,25 @@ PdfRender PdfRenderAllPagesFromMemory(const uint8_t* data, size_t size, uint32_t
     return RenderCore(data, size, 0, -1, targetLongest, true, maxPages);
 }
 
+PdfRender PdfRenderFromSource(const v233_source& source, uint32_t size, int pageIndex,
+                              uint32_t targetLongest, int maxPages) {
+    // PDFium borrows the callbacks until CloseDocument. RenderCore closes it
+    // before this stack frame goes away. The host validates every range.
+    auto reader = source;
+    FileAccess access{size, [](void* user, unsigned long offset, unsigned char* dest,
+                               unsigned long bytes) -> int {
+        const auto& input = *static_cast<const v233_source*>(user);
+        return input.read_at(input.user, offset, dest, bytes);
+    }, &reader};
+    return RenderCore(nullptr, size, pageIndex, pageIndex, targetLongest,
+                      pageIndex < 0, maxPages, &access);
+}
+
 // first/last 指定页范围；allPages=true 时拼成网格
 static PdfRender RenderCore(const uint8_t* data, size_t size, int firstPage, int lastPage,
-                            uint32_t targetLongest, bool allPages, int maxPages) {
+                            uint32_t targetLongest, bool allPages, int maxPages, FileAccess* access) {
     PdfRender result;
-    if (!data || size == 0) {
+    if ((!data && !access) || size == 0) {
         result.error = "empty input";
         return result;
     }
@@ -381,7 +406,15 @@ static PdfRender RenderCore(const uint8_t* data, size_t size, int firstPage, int
     } unlock{&g_renderLock};
 
     DocGuard docGuard;
-    docGuard.doc = g_api.LoadMemDocument(data, static_cast<int>(size), nullptr);
+    if (access) {
+        if (!g_api.LoadCustomDocument) {
+            result.error = "pdfium does not support custom input";
+            return result;
+        }
+        docGuard.doc = g_api.LoadCustomDocument(access, nullptr);
+    } else {
+        docGuard.doc = g_api.LoadMemDocument(data, static_cast<int>(size), nullptr);
+    }
     if (!docGuard.doc) {
         result.error = "pdfium cannot parse this document";
         return result;

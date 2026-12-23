@@ -92,6 +92,13 @@ typedef struct v233_result {
     char error[256];                 // 失败原因（UTF-8）
 } v233_result;
 
+// Optional synchronous range reader. A nonzero result means all bytes were read.
+// Valid only for this decode call. File length comes from v233_request.file_size.
+typedef struct v233_source {
+    void* user;
+    int (*read_at)(void* user, uint64_t offset, uint8_t* dest, uint32_t bytes);
+} v233_source;
+
 // 解码器虚表。整个结构在插件里是静态常量，生命周期 = 模块生命周期。
 typedef struct v233_decoder_v1 {
     uint32_t abi_version;      // 必须 == V233_DECODER_ABI
@@ -107,6 +114,9 @@ typedef struct v233_decoder_v1 {
 
     // 解码。成功时 out->image.pixels 已由 req->alloc 分配。
     v233_status (*decode)(const v233_request* req, v233_result* out);
+
+    // Optional ABI v1 tail. Hosts must check struct_size before reading this field.
+    v233_status (*decode_stream)(const v233_request*, const v233_source*, v233_result*);
 } v233_decoder_v1;
 
 typedef const v233_decoder_v1* (*v233_entry_fn)(void);

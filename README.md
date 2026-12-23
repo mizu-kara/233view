@@ -2,7 +2,7 @@
 
 Windows x64 看图器与资源管理器缩略图扩展。由 LightAH 维护，基于 OUTMAN_2026 的 [233VIEW v2.2.0](https://github.com/mizu-kara/233view/releases/tag/v2.2.0)。沿用原项目的 [MIT 许可证](LICENSE)。
 
-**当前维护版 2.2.0.1**　[下载安装包](https://raw.githubusercontent.com/mizu-kara/233view/refs/heads/LightAH%E7%89%88%E6%9C%AC/LightAH/233View-LightAH-x64-setup.exe) · [更新记录](CHANGELOG.md) · [构建与维护](docs/lightah/维护手册.md)
+**当前维护版 2.2.0.2**　[下载安装包](https://raw.githubusercontent.com/mizu-kara/233view/refs/heads/LightAH%E7%89%88%E6%9C%AC/LightAH/233View-LightAH-x64-setup.exe) · [更新记录](CHANGELOG.md) · [构建与维护](docs/lightah/维护手册.md)
 
 ![PNG、PSD、JPG、GIF 和 FBX 预览示例](docs/lightah/Preview.png)
 
@@ -14,6 +14,12 @@ Windows x64 看图器与资源管理器缩略图扩展。由 LightAH 维护，�
 - 大图标和超大图标按相同比例绘制。80 像素以上的缩略图顶部约占 1/8，小尺寸单独保留最低可读高度。下图展示系统分别从 90、256、768 像素生成缓存，再回到 90 像素时的效果。
 
 ![大图标直接生成与从超大图标缩回的前后对照](docs/lightah/Comparison.png)
+
+## 大文件预览
+
+资源管理器只提供文件流时，超过 192 MiB 的 PSD / PSB 和 PDF 可以按位置读取。PSD / PSB 会跳过图层和无关元数据，优先使用适合当前尺寸的内嵌预览，较大尺寸尝试使用文件末尾的合并图。PDF 按需读取并渲染首页。
+
+需要文件流支持定位。PDF 保留 512 MiB 的文件大小上限。PSD 的合并图数据超过 64 MiB 时回退到内嵌预览。缺少可用预览和合并图、加密或文件损坏时仍可能仅显示图标。安装 2.2.0.2 后，如目录仍显示旧图标，可重新打开目录或按 F5。
 
 ## 清理旧缩略图
 

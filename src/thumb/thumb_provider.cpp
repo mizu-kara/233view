@@ -1,7 +1,7 @@
 // thumb_provider.cpp — 233View 缩略图处理器（Shell 扩展）
 //
 // 宿主职责仅此三件：
-//   1. 把文件数据准备好（有路径就给路径，只有 IStream 就落到内存）
+//   1. 准备文件头和可选的按位置读取接口（支持没有文件名的 IStream）。
 //   2. 问解码器注册表"谁能处理"，把活派给插件
 //   3. 将解码后的预乘 BGRA 和顶部格式横幅合成 HBITMAP。
 #ifndef NOMINMAX
@@ -356,7 +356,7 @@ public:
     }
 
     // 资源管理器实际多走这条路（IInitializeWithStream 优先）。
-    // 读前 8MB：图像资源与内嵌缩略图都在这个范围内；不够时插件会让你重试。
+    // 先读前 8 MiB，后续按需读取。大文件的预览可能在资源区末尾或文件尾。
     IFACEMETHODIMP Initialize(IStream* stream, DWORD /*mode*/) override {
         if (!stream) return E_INVALIDARG;
         try {
@@ -454,6 +454,11 @@ public:
         ctx.page = -1;
         ctx.targetLongest = cx;
 
+        // Preserve the whole-file ceiling. Large PSD/PDF decoders can seek
+        // in the same Shell stream, even when Stat supplied no usable path.
+        const v233_source source{this, &ReadRange};
+        if (stream_ && fileSize_ > kWholeFileLimit) ctx.source = &source;
+
         bool allowUpscale = false;
         v233_result result = v233::plugin::Invoke(decoder, ctx);
 
@@ -515,6 +520,35 @@ public:
     }
 
 private:
+    static constexpr uint64_t kWholeFileLimit = 192ull << 20;
+
+    static int ReadRange(void* user, uint64_t offset, uint8_t* dest, uint32_t bytes) {
+        const auto& self = *static_cast<ThumbProvider*>(user);
+        if (!dest || !self.stream_ || offset > self.fileSize_ ||
+            bytes > self.fileSize_ - offset || offset > INT64_MAX) return 0;
+        if (offset < self.head_.size()) {
+            const auto n = std::min<size_t>(bytes, self.head_.size() - size_t(offset));
+            std::memcpy(dest, self.head_.data() + size_t(offset), n);
+            offset += n;
+            dest += n;
+            bytes -= static_cast<uint32_t>(n);
+        }
+        if (!bytes) return 1;
+        LARGE_INTEGER pos{};
+        pos.QuadPart = static_cast<LONGLONG>(offset);
+        ULARGE_INTEGER actual{};
+        if (FAILED(self.stream_->Seek(pos, STREAM_SEEK_SET, &actual)) ||
+            actual.QuadPart != offset) return 0;
+        while (bytes) {
+            const ULONG chunk = std::min<ULONG>(bytes, 1u << 20);
+            ULONG got = 0;
+            if (FAILED(self.stream_->Read(dest, chunk, &got)) || !got || got > chunk) return 0;
+            dest += got;
+            bytes -= got;
+        }
+        return 1;
+    }
+
     HBITMAP ModelStreamThumbnail(UINT cx) {
         if (fileSize_ > (32u << 20)) return nullptr;
         const std::string_view head(reinterpret_cast<const char*>(head_.data()),
@@ -629,7 +663,7 @@ private:
 
     // 把数据补全：优先按路径读文件，否则把整个 IStream 读进内存
     bool LoadWholeFile(std::vector<uint8_t>& out) {
-        constexpr uint64_t kLimit = 192ull << 20;
+        constexpr uint64_t kLimit = kWholeFileLimit;
 
         if (!path_.empty()) {
             HANDLE file = CreateFileW(path_.c_str(), GENERIC_READ,

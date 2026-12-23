@@ -95,7 +95,7 @@ bool Materialize(const v233_request* req, const std::vector<uint8_t>& data, std:
 
 }  // namespace
 
-static v233_status Decode(const v233_request* req, v233_result* out) {
+static v233_status DecodeImpl(const v233_request* req, v233_result* out, const v233_source* source) {
     if (!req || !out || !req->alloc) {
         SetError(out, "invalid request");
         return V233_ERR_INTERNAL;
@@ -128,37 +128,39 @@ static v233_status Decode(const v233_request* req, v233_result* out) {
         return V233_OK;
     }
 
-    // ---- PDF / AI：需要完整文件 ----
+    // PDFium can request only the ranges it needs. Keep the same format
+    // detection window and absolute size limit as the memory decoder.
     std::vector<uint8_t> data;
-    if (req->path) {
+    const uint8_t* probe = req->head;
+    size_t probeSize = req->head_size;
+    if (req->file_size > kMaxFileBytes) {
+        SetError(out, "文件过大");
+        return V233_ERR_TOO_LARGE;
+    }
+    if (!source && req->path) {
         if (!ReadFileBytes(req->path, data)) {
             SetError(out, "无法读取文件");
             return V233_ERR_IO;
         }
-    } else {
-        if (req->file_size > kMaxFileBytes) {
-            SetError(out, "文件过大");
-            return V233_ERR_TOO_LARGE;
-        }
-        if (req->file_size > 0 && req->head_size < req->file_size) {
-            SetError(out, "需要完整文件数据");
-            return V233_ERR_NEED_MORE;
-        }
-        data.assign(req->head, req->head + req->head_size);
+        probe = data.data();
+        probeSize = data.size();
+    } else if (!source && probeSize < req->file_size) {
+        SetError(out, "需要完整文件数据");
+        return V233_ERR_NEED_MORE;
     }
 
-    if (!v233::LooksLikePdf(data.data(), data.size())) {
+    if (!v233::LooksLikePdf(probe, probeSize)) {
         SetError(out, "不是 PDF 结构");
         return V233_ERR_FORMAT;
     }
 
-    const bool isAi = v233::LooksLikeIllustrator(data.data(), data.size());
+    const bool isAi = v233::LooksLikeIllustrator(probe, probeSize);
 
     // ---- 未勾"创建 PDF 兼容文件"的 AI ----
     // 这里**绝不**调用 Illustrator：COM 自动化会让 Adobe 弹出订阅授权校验，
     // 浏览一个文件不该惊动授权系统。缩略图直接降级成格式图标，
     // 看图器那边会给用户明确的处理提示。
-    if (v233::LooksLikeAiStub(data.data(), data.size())) {
+    if ((!source || probeSize == req->file_size) && v233::LooksLikeAiStub(probe, probeSize)) {
         SetError(out,
                  "此 .ai 保存时未勾选「创建 PDF 兼容文件」，无法自动预览。"
                  "用 Illustrator 重新保存并勾选该选项即可");
@@ -168,12 +170,16 @@ static v233_status Decode(const v233_request* req, v233_result* out) {
     // ---- 渲染 ----
     const uint32_t target = req->target_longest;
     v233::PdfRender rendered;
-    if (isAi && req->page < 0) {
-        rendered = v233::PdfRenderAllPagesFromMemory(data.data(), data.size(), target,
+    if (source) {
+        const int page = req->page < 0 && !isAi ? 0 : req->page;
+        rendered = v233::PdfRenderFromSource(*source, static_cast<uint32_t>(req->file_size),
+                                              page, target, kTileMaxPages);
+    } else if (isAi && req->page < 0) {
+        rendered = v233::PdfRenderAllPagesFromMemory(probe, probeSize, target,
                                                       kTileMaxPages);
     } else {
         const int page = (req->page < 0) ? 0 : req->page;
-        rendered = v233::PdfRenderPageFromMemory(data.data(), data.size(), page, target);
+        rendered = v233::PdfRenderPageFromMemory(probe, probeSize, page, target);
     }
 
     if (!rendered.ok) {
@@ -198,6 +204,17 @@ static v233_status Decode(const v233_request* req, v233_result* out) {
     return V233_OK;
 }
 
+static v233_status Decode(const v233_request* req, v233_result* out) {
+    return DecodeImpl(req, out, nullptr);
+}
+
+static v233_status DecodeStream(const v233_request* req, const v233_source* source, v233_result* out) {
+    try {
+        return DecodeImpl(req, out, source);
+    } catch (const std::bad_alloc&) { return V233_ERR_OOM; }
+      catch (...) { return V233_ERR_INTERNAL; }
+}
+
 static const v233_decoder_v1 kDecoder = {
     V233_DECODER_ABI,
     sizeof(v233_decoder_v1),
@@ -206,6 +223,7 @@ static const v233_decoder_v1 kDecoder = {
     "pdf;ai;eps",
     &Probe,
     &Decode,
+    &DecodeStream,
 };
 
 extern "C" __declspec(dllexport) const v233_decoder_v1* v233_decoder_entry(void) {

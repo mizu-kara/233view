@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "v233_decoder.h"
+#include "psd_stream.h"
 
 #include "v233/image_wic.h"
 #include "v233/psd.h"
@@ -84,7 +85,7 @@ int32_t Probe(const uint8_t* head, size_t n) {
 
 }  // namespace
 
-static v233_status Decode(const v233_request* req, v233_result* out) {
+static v233_status DecodeImpl(const v233_request* req, v233_result* out, const v233_source* source) {
     if (!req || !out || !req->alloc) {
         SetError(out, "invalid request");
         return V233_ERR_INTERNAL;
@@ -100,7 +101,11 @@ static v233_status Decode(const v233_request* req, v233_result* out) {
     // 只有走 IStream 时退回头部数据，并用 truncated 标记判断偏移是否可信。
     v233::PsdInfo info;
     bool parsed = false;
-    if (req->path) {
+    if (source) {
+        parsed = psd_stream::Metadata(*req, *source, info);
+        if (!parsed) source = nullptr;
+    }
+    if (!parsed && req->path) {
         parsed = v233::ParsePsd(req->path, info);
     }
     if (!parsed && req->head && req->head_size >= 26) {
@@ -169,7 +174,9 @@ static v233_status Decode(const v233_request* req, v233_result* out) {
         const bool haveWholeFile =
             req->path || (req->file_size > 0 && req->head_size >= req->file_size);
 
-        if (req->path) {
+        if (source) {
+            comp = psd_stream::Composite(*req, *source, info, options);
+        } else if (req->path) {
             comp = v233::DecodeComposite(req->path, info, options);
         } else if (haveWholeFile) {
             comp = v233::DecodeCompositeFromMemory(req->head, req->head_size, info, options);
@@ -246,6 +253,17 @@ static v233_status Decode(const v233_request* req, v233_result* out) {
     return V233_ERR_FORMAT;
 }
 
+static v233_status Decode(const v233_request* req, v233_result* out) {
+    return DecodeImpl(req, out, nullptr);
+}
+
+static v233_status DecodeStream(const v233_request* req, const v233_source* source, v233_result* out) {
+    try {
+        return DecodeImpl(req, out, source);
+    } catch (const std::bad_alloc&) { return V233_ERR_OOM; }
+      catch (...) { return V233_ERR_INTERNAL; }
+}
+
 static const v233_decoder_v1 kDecoder = {
     V233_DECODER_ABI,
     sizeof(v233_decoder_v1),
@@ -254,6 +272,7 @@ static const v233_decoder_v1 kDecoder = {
     "psd;psb",
     &Probe,
     &Decode,
+    &DecodeStream,
 };
 
 extern "C" __declspec(dllexport) const v233_decoder_v1* v233_decoder_entry(void) {
