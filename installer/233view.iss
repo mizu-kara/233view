@@ -1,4 +1,4 @@
-; 233view.iss -- Inno Setup script for the 233VIEW installer.
+﻿; 233view.iss -- Inno Setup script for the 233VIEW installer.
 ; User-level install ({localappdata}\Programs), zero UAC (PrivilegesRequired=lowest).
 ; Keep this file PURE ASCII: Inno reads non-UTF8-BOM .iss as ANSI, and the rc/GBk
 ; newline-swallowing family of traps applies to text parsing everywhere.
@@ -6,9 +6,9 @@
 ; Build: tools\make-installer.ps1  (needs Inno Setup 6 = ISCC.exe, not bundled)
 ; Output: out\233View-<ver>-setup.exe
 
-#define AppName "233VIEW"
+#define AppName "233VIEW LightAH"
 #ifndef AppVersion
-#define AppVersion "1.0.0"
+#error AppVersion must be supplied by tools\make-installer.ps1
 #endif
 #ifndef AppBuild
 #define AppBuild "0"
@@ -19,7 +19,11 @@ AppId={{A1B2C3D4-E5F6-4789-9ABC-DEF012345678}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher={#AppName}
+AppPublisher=LightAH
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName={#AppName}
+SetupIconFile=..\resources\233view.ico
+ArchitecturesAllowed=x64compatible
 DefaultDirName={localappdata}\Programs\233View
 DefaultGroupName={#AppName}
 UninstallDisplayIcon={app}\233View.exe
@@ -80,14 +84,13 @@ it.LaunchApp=Avvia 233VIEW
 Name: "desktopicon"; \
     Description: "{cm:CreateDesktopIcon}"; \
     GroupDescription: "{cm:AdditionalIcons}"
-Name: "showtypeoverlay"; \
+Name: "showtypeoverlay"; Flags: unchecked; \
     Description: "{cm:HideTypeOverlay}"; \
     GroupDescription: "{cm:ExplorerIntegration}"
 
 [Files]
 Source: "..\tools\index-package-logos.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\tools\register-icon-index-task.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\tools\clear-thumb-cache.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\*"; DestDir: "{app}"; Excludes: "package-logos.sha256*"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
@@ -148,10 +151,7 @@ Root: HKCU; Subkey: "Software\Classes\.svg\DefaultIcon"; ValueType: string; Valu
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\index-package-logos.ps1"""; Flags: runhidden; StatusMsg: "Refreshing package icon index..."
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\register-icon-index-task.ps1"" -Directory ""{app}"""; Flags: runhidden; StatusMsg: "Scheduling package icon index refresh..."
-; One-time legacy migration. The marker is written only after cache files are removed.
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-    Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\clear-thumb-cache.ps1"""; \
-    Flags: runhidden; Check: ShouldClearThumbCache
+; LightAH keeps thumbnail cleanup manual in Settings.
 Filename: "{app}\233View.exe"; Description: "{cm:LaunchApp}"; \
     Flags: postinstall skipifsilent nowait
 [UninstallRun]
@@ -171,7 +171,6 @@ Type: files; Name: "{app}\clear-thumb-cache.ps1"
 ; keep/delete decision. [UninstallDelete] runs without that guard on /SILENT.
 [Code]
 var
-ClearThumbCache: Boolean;
 PreserveUserData: Boolean;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -195,40 +194,6 @@ begin
     DeleteFile(OldUninstallExe);
     DeleteFile(OldUninstallLog);
   end;
-end;
-
-function InitializeSetup(): Boolean;
-var
-  PreviousVersion: string;
-  PreviousUninstallString: string;
-  UninstallRecordFound: Boolean;
-begin
-  // AppId is stable across releases. Inno's uninstall registration is present
-  // for a previous per-user install, absent on first install and after uninstall.
-  UninstallRecordFound := RegQueryStringValue(HKCU,
-    'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1B2C3D4-E5F6-4789-9ABC-DEF012345678}_is1',
-    'DisplayVersion', PreviousVersion);
-  if not UninstallRecordFound then begin
-    UninstallRecordFound := RegQueryStringValue(HKCU,
-      'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1B2C3D4-E5F6-4789-9ABC-DEF012345678}_is1',
-      'UninstallString', PreviousUninstallString);
-  end;
-  if not UninstallRecordFound then begin
-    ClearThumbCache := False;
-    Result := True;
-    Exit;
-  end;
-  // v3 clears both thumbcache and iconcache after the badge label logic changed.
-  // Installations up to 2.1.5 lack this marker, so they upgrade into the full
-  // refresh path exactly once.
-  ClearThumbCache := not FileExists(
-    ExpandConstant('{localappdata}\233View\cache-migration-package-icon-badge-v3.done'));
-  Result := True;
-end;
-
-function ShouldClearThumbCache: Boolean;
-begin
-  Result := ClearThumbCache;
 end;
 
 function InitializeUninstall(): Boolean;

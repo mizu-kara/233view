@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(233View VERSION 2.2.0 LANGUAGES C CXX)
+project(233View VERSION 2.2.0.1 LANGUAGES C CXX)
 
 include(CTest)
 
@@ -189,6 +189,10 @@ if(BUILD_TESTING AND WIN32)
     add_test(NAME thumb_package_logo_match COMMAND thumb_package_logo_match_test)
 endif()
 
+add_executable(RefreshThumbs tools/refresh-topbar.cpp)
+set_target_properties(RefreshThumbs PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded")
+target_link_libraries(RefreshThumbs PRIVATE ole32 shell32 uuid advapi32)
+
 # ----------------------------------------------------- shell thumbnail DLL
 add_library(233ViewThumb SHARED
     src/thumb/thumb_provider.cpp
@@ -213,7 +217,7 @@ if(V233_BUILD_APP)
         string(TIMESTAMP V233_BUILD_ID "%Y%m%d")
         set(V233_AUTHOR         "OUTMAN_2026")
         set(V233_COPYRIGHT_YEAR "2026")
-        set(V233_PRODUCT_NAME   "233VIEW")
+        set(V233_PRODUCT_NAME   "233VIEW LightAH")
         set(V233_APP_NAME       "233View")
         configure_file(resources/version.h.in
                        "${CMAKE_BINARY_DIR}/gen/v233/version.h" @ONLY)
@@ -243,6 +247,8 @@ if(V233_BUILD_APP)
             src/app/settings_data.h
             src/app/settings_window.cpp
             src/app/settings_window.h
+            src/app/explorer_cache.cpp
+            src/app/explorer_cache.h
             src/app/i18n.cpp
             src/app/i18n.h
             src/app/i18n_table.inc
@@ -291,7 +297,7 @@ if(V233_BUILD_APP)
                 "PATH=$<TARGET_FILE_DIR:Qt6::Core>;$ENV{PATH}"
                 "$<TARGET_FILE:file_actions_test>" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/ai/boards-3.ai")
 
-            add_executable(updater_test tests/updater_test.cpp src/app/updater.cpp
+            add_executable(updater_test tests/updater_test.cpp src/app/updater.cpp src/app/branding.cpp
                 src/app/updater.h src/app/i18n.cpp src/app/log.cpp)
             target_include_directories(updater_test PRIVATE src/app "${CMAKE_BINARY_DIR}/gen")
             target_link_libraries(updater_test PRIVATE Qt6::Core Qt6::Network)

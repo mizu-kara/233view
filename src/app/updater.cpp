@@ -11,6 +11,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QVersionNumber>
@@ -29,12 +30,36 @@ QNetworkRequest MakeRequest(const QUrl& url) {
                   QStringLiteral("233VIEW/%1").arg(QStringLiteral(V233_VERSION_STRING)));
     // 更新请求不携带任何本机信息（无机器指纹、无版本上报之外的内容）
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                     QNetworkRequest::NoLessSafeRedirectPolicy);
+                     QNetworkRequest::ManualRedirectPolicy);
     req.setTransferTimeout(30000);
     return req;
 }
 
 }  // namespace
+
+QString ManifestUrl() {
+    return QStringLiteral("https://raw.githubusercontent.com/mizu-kara/233view/refs/heads/LightAH%E7%89%88%E6%9C%AC/LightAH/manifest.json");
+}
+
+QString InstallerUrl() {
+    return ManifestUrl().section(QLatin1Char('/'), 0, -2) +
+           QStringLiteral("/233View-LightAH-x64-setup.exe");
+}
+
+bool ParseManifest(const QByteArray& data, ReleaseInfo& info) {
+    info = {};
+    const auto object = QJsonDocument::fromJson(data).object();
+    const auto version = object.value(QStringLiteral("version")).toString();
+    const auto hash = object.value(QStringLiteral("sha256")).toString().toLower();
+    static const QRegularExpression versionPattern(QStringLiteral(R"(\A[0-9]{1,5}(?:\.[0-9]{1,5}){3}\z)"));
+    static const QRegularExpression hashPattern(QStringLiteral(R"(\A[a-f0-9]{64}\z)"));
+    if (object.value(QStringLiteral("channel")).toString() != QStringLiteral("LightAH") ||
+        object.value(QStringLiteral("url")).toString() != InstallerUrl() ||
+        !versionPattern.match(version).hasMatch() || !hashPattern.match(hash).hasMatch())
+        return false;
+    info = {version, InstallerUrl(), hash, object.value(QStringLiteral("notes")).toString()};
+    return true;
+}
 
 QString CurrentVersion() { return QStringLiteral(V233_VERSION_STRING); }
 
@@ -54,52 +79,31 @@ Checker::Checker(QObject* parent) : QObject(parent) {
 }
 
 void Checker::check(const QString& manifestUrl) {
-    if (manifestUrl.trimmed().isEmpty()) {
-        emit failed(QStringLiteral("没有配置更新地址（branding.ini 的 update/url）"));
+    if (manifestUrl != ManifestUrl()) {
+        emit failed(QStringLiteral("只允许从 LightAH 分支检查更新"));
         return;
     }
-    const QUrl url(manifestUrl.trimmed());
-    if (!url.isValid() || url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0) {
-        emit failed(QStringLiteral("更新地址必须是 https"));
-        return;
-    }
+    const QUrl url(ManifestUrl());
 
     auto* nam = new QNetworkAccessManager(this);
     auto request = MakeRequest(url);
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     request.setRawHeader("Cache-Control", "no-cache");
     QNetworkReply* reply = nam->get(request);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, nam, url] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, nam] {
         reply->deleteLater();
         nam->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
-            emit failed(QStringLiteral("获取版本信息失败：%1").arg(reply->errorString()));
+            if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 404)
+                emit failed(QStringLiteral("LightAH 更新清单尚未发布或暂时不可用。当前版本可以继续使用。"));
+            else
+                emit failed(QStringLiteral("获取 LightAH 版本信息失败：%1").arg(reply->errorString()));
             return;
         }
-        const QByteArray body = reply->readAll();
-        QJsonParseError perr{};
-        const QJsonDocument doc = QJsonDocument::fromJson(body, &perr);
-        if (perr.error != QJsonParseError::NoError || !doc.isObject()) {
-            emit failed(QStringLiteral("版本信息格式不正确"));
-            return;
-        }
-        const QJsonObject o = doc.object();
         ReleaseInfo info;
-        info.version = o.value(QStringLiteral("version")).toString().trimmed();
-        info.sha256 = o.value(QStringLiteral("sha256")).toString().trimmed().toLower();
-        info.notes = o.value(QStringLiteral("notes")).toString();
-        QString rawUrl = o.value(QStringLiteral("url")).toString().trimmed();
-        // 相对地址相对于 manifest 位置解析（方便把 manifest 和安装包放同一目录）
-        const QUrl resolved = url.resolved(QUrl(rawUrl));
-        info.url = resolved.toString();
-
-        if (rawUrl.isEmpty() || !info.valid()) {
-            emit failed(QStringLiteral("版本信息缺少 version 或 url"));
-            return;
-        }
-        qsizetype end = 0;
-        if (QVersionNumber::fromString(info.version, &end).isNull() || end != info.version.size()) {
-            emit failed(QStringLiteral("版本号无法比较：%1").arg(info.version));
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200 ||
+            !ParseManifest(reply->readAll(), info)) {
+            emit failed(QStringLiteral("LightAH 更新清单无效或渠道不匹配，已停止更新。"));
             return;
         }
         log::Info(QStringLiteral("updater"),
@@ -115,19 +119,14 @@ void Checker::check(const QString& manifestUrl) {
 Downloader::Downloader(QObject* parent) : QObject(parent) {}
 
 void Downloader::start(const ReleaseInfo& info) {
-    info_ = info;
-    if (info.sha256.isEmpty()) {
-        emit failed(QStringLiteral("版本信息缺少 sha256，拒绝下载"));
+    if (info.url != InstallerUrl() || info.sha256.size() != 64) {
+        emit failed(QStringLiteral("未找到可信的 LightAH 安装包，已停止下载。"));
         return;
     }
-    const QUrl url(info.url);
-    if (!url.isValid() || url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0) {
-        emit failed(QStringLiteral("下载地址必须是 https"));
-        return;
-    }
+    const QUrl url(InstallerUrl());
 
     QString dir = QStandardPaths::writableLocation(QStandardPaths::TempLocation) +
-                  QStringLiteral("/233View-update");
+                  QStringLiteral("/233View-LightAH-update");
     QDir().mkpath(dir);
     const QString path = dir + QStringLiteral("/") + QFileInfo(url.path()).fileName();
 
@@ -137,7 +136,7 @@ void Downloader::start(const ReleaseInfo& info) {
     connect(reply, &QNetworkReply::downloadProgress, this,
             [this](qint64 got, qint64 total) { emit progress(got, total); });
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, nam, path] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, nam, path, info] {
         reply->deleteLater();
         nam->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
@@ -145,7 +144,7 @@ void Downloader::start(const ReleaseInfo& info) {
             return;
         }
         const QByteArray data = reply->readAll();
-        if (data.isEmpty()) {
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200 || data.isEmpty()) {
             emit failed(QStringLiteral("下载内容为空"));
             return;
         }
@@ -153,9 +152,9 @@ void Downloader::start(const ReleaseInfo& info) {
         // 先算哈希，通过了才落盘——避免留下一个"看起来能装"的坏包
         const QByteArray digest =
             QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex().toLower();
-        if (digest != info_.sha256.toLatin1()) {
+        if (digest != info.sha256.toLatin1()) {
             emit failed(QStringLiteral("校验失败（sha256 不匹配），已拒绝安装。\n期望 %1\n实际 %2")
-                            .arg(info_.sha256, QString::fromLatin1(digest)));
+                            .arg(info.sha256, QString::fromLatin1(digest)));
             return;
         }
 

@@ -123,7 +123,7 @@ void FillMaterial(ufbx_material* m, const std::wstring& baseDir, Material& out, 
     out.base_color[2] = float(c.z);
     out.base_color[3] = 1.0f;
 
-    if (tex && tex->filename.length > 0) {
+    if (!baseDir.empty() && tex && tex->filename.length > 0) {
         const std::wstring found = ResolveTexture(baseDir, std::string(tex->filename.data,
                                                                      tex->filename.length));
         if (!found.empty()) {
@@ -136,9 +136,9 @@ void FillMaterial(ufbx_material* m, const std::wstring& baseDir, Material& out, 
 
 }  // namespace
 
-bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
+bool LoadFbx(const std::wstring& path, Scene& out, std::string* error, std::span<const uint8_t> bytes) {
     const std::string pathUtf8 = WideToUtf8(path);
-    if (pathUtf8.empty()) {
+    if (bytes.empty() && pathUtf8.empty()) {
         if (error) *error = "invalid path";
         return false;
     }
@@ -149,7 +149,17 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
     // 相当于不转换，设成合法值 (X+,Y+,Z+) 反而把本来正常的文件转躺。
     // 改为读 scene->settings.axes.up 后自己决定是否绕 X 轴旋转（见下方 axisFix）。
     ufbx_error uerr{};
-    ufbx_scene* scene = ufbx_load_file(pathUtf8.c_str(), &opts, &uerr);
+    if (!bytes.empty()) {
+        opts.file_format = UFBX_FILE_FORMAT_FBX;
+        opts.ignore_animation = true;
+        opts.ignore_embedded = true;
+        opts.load_external_files = false;
+        opts.node_depth_limit = 128;
+        opts.temp_allocator.memory_limit = 96u << 20;
+        opts.result_allocator.memory_limit = 128u << 20;
+    }
+    ufbx_scene* scene = bytes.empty() ? ufbx_load_file(pathUtf8.c_str(), &opts, &uerr)
+                                      : ufbx_load_memory(bytes.data(), bytes.size(), &opts, &uerr);
     if (!scene) {
         if (error) *error = uerr.description.data ? uerr.description.data : "FBX parse failed";
         return false;
@@ -159,6 +169,10 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
     // and geometry in Model.fbx. Never recurse or follow an arbitrary path
     // embedded in an animation file. Require a shared named node.
     bool referenceMesh = false;
+    if (!bytes.empty() && !scene->meshes.count) {
+        ufbx_free_scene(scene);
+        return false;
+    }
     if (!scene->meshes.count) {
         const bool hasMotion = scene->anim_curves.count != 0;
         const size_t start = path.find_last_of(L"\\/") + 1;
@@ -198,7 +212,8 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
     }
 
     size_t slash = path.find_last_of(L"\\/");
-    const std::wstring baseDir = (slash == std::wstring::npos) ? L"." : path.substr(0, slash);
+    const std::wstring baseDir = !bytes.empty() ? L"" :
+        (slash == std::wstring::npos) ? L"." : path.substr(0, slash);
 
     // Z-up 修正：光栅器的相机是 Y-up，而部分 FBX（Blender 导出、一些游戏资产）
     // 声明 up = Z+。此时绕 X 轴 -90° 让 Z→Y（实测：源 up=Y+ 的文件不动，
@@ -261,6 +276,10 @@ bool LoadFbx(const std::wstring& path, Scene& out, std::string* error) {
             // FBX normals and UVs are indexed per polygon corner, not per
             // position. Keep each corner separate to preserve seams and hard edges.
             const size_t vcount = um->num_indices;
+            if (!bytes.empty() && (vcount > 3000000 || um->num_triangles + out.triangle_count > 1000000)) {
+                ufbx_free_scene(scene);
+                return false;
+            }
             mesh.positions.resize(vcount * 3);
             mesh.normals.resize(vcount * 3);
             const bool hasUv = um->vertex_uv.exists;

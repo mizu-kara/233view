@@ -1,5 +1,6 @@
 # ---- build outputs / regenerable (tools\build.ps1) ----
 build/
+build-topbar/
 out/
 dist/
 release/

@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -98,6 +99,9 @@ struct RenderOptions {
 
 // ---- 加载（按扩展名分派；找不到对应解析器返回 false）----
 bool LoadScene(const wchar_t* path, Scene& out, std::string* error);
+
+// Shell 匿名流仅允许自包含模型。ext 为小写扩展名，禁止从模型访问外部文件。
+bool LoadSceneFromMemory(std::span<const uint8_t> bytes, const std::string& ext, Scene& out);
 
 // ---- 渲染 ----
 // out_bgra：width*height*4，BGRA 顺序、**非预乘**

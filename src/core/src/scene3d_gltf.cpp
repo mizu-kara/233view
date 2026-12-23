@@ -142,7 +142,7 @@ void BuildMaterials(GltfCtx& ctx) {
         m.base_color[2] = pbr->base_color_factor[2];
         m.base_color[3] = pbr->base_color_factor[3];
         const cgltf_texture_view& view = pbr->base_color_texture;
-        if (view.texture && view.texture->image) {
+        if (ctx.baseDir && view.texture && view.texture->image) {
             const cgltf_image* img = view.texture->image;
             if (img->buffer_view && img->buffer_view->buffer->data) {
                 // GLB 内嵌
@@ -251,7 +251,8 @@ void EmitPrimitive(GltfCtx& ctx, const cgltf_primitive& prim, const Mat4& world)
     ctx.scene->meshes.push_back(std::move(mesh));
 }
 
-void WalkNode(GltfCtx& ctx, const cgltf_node* node, const Mat4& parent) {
+void WalkNode(GltfCtx& ctx, const cgltf_node* node, const Mat4& parent, int depth = 0) {
+    if (!ctx.baseDir && depth > 128) return;
     if (!node || ctx.scene->triangle_count > kMaxTriangles) return;
     const Mat4 world = MulM(parent, LocalTransform(node));
     if (node->mesh) {
@@ -261,26 +262,45 @@ void WalkNode(GltfCtx& ctx, const cgltf_node* node, const Mat4& parent) {
         }
     }
     for (size_t c = 0; c < node->children_count; ++c) {
-        WalkNode(ctx, node->children[c], world);
+        WalkNode(ctx, node->children[c], world, depth + 1);
     }
 }
 
 }  // namespace
 
-bool LoadGltf(const std::wstring& path, Scene& out, std::string* error) {
+bool LoadGltf(const std::wstring& path, Scene& out, std::string* error, std::span<const uint8_t> bytes) {
     const std::string pathUtf8 = WideToUtf8(path);
-    if (pathUtf8.empty()) {
+    if (bytes.empty() && pathUtf8.empty()) {
         if (error) *error = "invalid path";
         return false;
     }
 
     cgltf_options opts{};
     cgltf_data* data = nullptr;
-    if (cgltf_parse_file(&opts, pathUtf8.c_str(), &data) != cgltf_result_success) {
+    const auto parsed = bytes.empty() ? cgltf_parse_file(&opts, pathUtf8.c_str(), &data)
+                                      : cgltf_parse(&opts, bytes.data(), bytes.size(), &data);
+    if (parsed != cgltf_result_success) {
         if (error) *error = "glTF parse failed";
         return false;
     }
-    if (cgltf_load_buffers(&opts, data, pathUtf8.c_str()) != cgltf_result_success) {
+    // 空路径禁止 cgltf 打开外置文件，匿名流只使用 GLB 数据块或内嵌的 data URI。
+    if (!bytes.empty()) {
+        size_t remaining = bytes.size();
+        for (size_t i = 0; i < data->buffers_count; ++i) {
+            const auto& b = data->buffers[i];
+            if (b.size > remaining || (!b.uri && (i != 0 || !data->bin)) ||
+                (b.uri && (!std::strchr(b.uri, ',') || std::strlen(std::strchr(b.uri, ',') + 1) < (b.size * 4 + 2) / 3))) {
+                cgltf_free(data);
+                return false;
+            }
+            remaining -= b.size;
+        }
+        for (size_t i = 0; i < data->accessors_count; ++i) {
+            if (data->accessors[i].count > 3000000) { cgltf_free(data); return false; }
+        }
+    }
+    if (cgltf_load_buffers(&opts, data, bytes.empty() ? pathUtf8.c_str() : nullptr) != cgltf_result_success ||
+        (!bytes.empty() && cgltf_validate(data) != cgltf_result_success)) {
         cgltf_free(data);
         if (error) *error = "glTF buffers failed (Draco-compressed models are not supported)";
         return false;
@@ -291,7 +311,7 @@ bool LoadGltf(const std::wstring& path, Scene& out, std::string* error) {
 
     GltfCtx ctx;
     ctx.data = data;
-    ctx.baseDir = &baseDir;
+    ctx.baseDir = bytes.empty() ? &baseDir : nullptr;
     ctx.scene = &out;
     BuildMaterials(ctx);
 
@@ -308,7 +328,8 @@ bool LoadGltf(const std::wstring& path, Scene& out, std::string* error) {
 
     out.missing_textures = ctx.missingTextures;
     const size_t dotPos = path.find_last_of(L'.');
-    const bool isGlb = dotPos != std::wstring::npos && path.substr(dotPos + 1) == L"glb";
+    const bool isGlb = bytes.empty() ? (dotPos != std::wstring::npos && path.substr(dotPos + 1) == L"glb")
+                                     : data->file_type == cgltf_file_type_glb;
     out.format = isGlb ? "GLB" : "glTF";
     if (out.missing_textures > 0) {
         out.note = std::to_string(out.missing_textures) + " 张贴图未找到，已按白模显示";

@@ -1,11 +1,4 @@
-# make-manifest.ps1 -- generate out\manifest.json for the in-app updater (V1.2).
-#
-# The manifest is what branding.ini's update/url points at
-# (releases/latest/download/manifest.json). It must be published AFTER the setup
-# exe is final -- the sha256 is of the exact bytes users will download.
-#
-# Run order:  build.ps1 -> make-installer.ps1 -> make-manifest.ps1 -> release.ps1
-# Keep this file ASCII-only (PowerShell 5.1 parses BOM-less UTF-8 as ANSI).
+# Generate the LightAH-only manifest for the checked-in setup binary.
 param(
     [string]$Version = '',
     [string]$Notes = ''
@@ -42,7 +35,7 @@ if (-not $Notes) {
 }
 # Up to 2.1.7, the confirmation dialog printed a literal version placeholder.
 # Keep the actual target visible to those clients before they install.
-$Notes = ("233VIEW $Version" + "`n" + $Notes).Trim()
+$Notes = ("233VIEW LightAH $Version" + "`n" + $Notes).Trim()
 
 $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
 $size = (Get-Item $setup).Length
@@ -67,7 +60,8 @@ function JsonStr([string]$s) {
 $json = @"
 {
   "version": "$Version",
-  "url": "233View-$Version-setup.exe",
+  "channel": "LightAH",
+  "url": "https://raw.githubusercontent.com/mizu-kara/233view/refs/heads/LightAH%E7%89%88%E6%9C%AC/LightAH/233View-LightAH-x64-setup.exe",
   "sha256": "$hash",
   "size": $size,
   "notes": "$(JsonStr $Notes)"

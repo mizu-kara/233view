@@ -1,0 +1,8 @@
+{
+  "version": "2.2.0.1",
+  "channel": "LightAH",
+  "url": "https://raw.githubusercontent.com/mizu-kara/233view/refs/heads/LightAH%E7%89%88%E6%9C%AC/LightAH/233View-LightAH-x64-setup.exe",
+  "sha256": "a0999202f857daa0b7bee24dc90f0a46a0150af07fb7d63785e322d5fd3cc473",
+  "size": 15401495,
+  "notes": "233VIEW LightAH 2.2.0.1\n缩略图改用顶部彩色横幅，统一大图标和超大图标的横幅比例。缓存页新增“一键清除并刷新”。关于页只检查 LightAH 维护版的更新。"
+}

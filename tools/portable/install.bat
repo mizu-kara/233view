@@ -16,13 +16,8 @@ set "PORTABLE_STATE_KEY=%PORTABLE_DIR::=_%"
 set "PORTABLE_STATE_KEY=%PORTABLE_STATE_KEY:\=_%"
 set "PORTABLE_STATE_KEY=%PORTABLE_STATE_KEY:/=_%"
 set "PORTABLE_STATE=%LOCALAPPDATA%\233View\portable-%PORTABLE_STATE_KEY%.txt"
-set "HAS_MIGRATION_MARKER=0"
-if exist "%PORTABLE_STATE%" for /f "tokens=1,* delims==" %%a in ('findstr /b /c:"Migration=package-icon-badge-v3" "%PORTABLE_STATE%" 2^>nul') do set "HAS_MIGRATION_MARKER=1"
-
-rem The cache migration is tied to the stable marker, not to a build date.
-rem A missing or zero build id therefore cannot silently disable the refresh.
+rem LightAH leaves thumbnail cleanup to the Cache settings button.
 set "CLEAR_ARG="
-if "%HAS_MIGRATION_MARKER%"=="0" set "CLEAR_ARG=-ClearThumbnailCache"
 
 if not exist "%LOCALAPPDATA%\233View" mkdir "%LOCALAPPDATA%\233View" >nul 2>nul
 if not exist "%LOCALAPPDATA%\233View" goto statepreparationfailed

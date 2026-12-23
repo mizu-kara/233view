@@ -5,7 +5,7 @@
 //
 // 硬约束：
 //   1. 只有用户点「检查更新」才发起网络请求（默认完全离线）
-//   2. manifest 地址来自 branding.ini 的 update/url；空 = 不显示入口
+//   2. 固定 LightAH 分支及安装包，拒绝跨渠道或重定向
 //   3. 下载完必须过 sha256 才允许执行；不匹配直接删掉并报错
 //   4. 只启动安装包，不自己覆盖任何文件
 #pragma once
@@ -24,6 +24,9 @@ struct ReleaseInfo {
     bool valid() const { return !version.isEmpty() && !url.isEmpty(); }
 };
 
+QString ManifestUrl();
+QString InstallerUrl();
+bool ParseManifest(const QByteArray& data, ReleaseInfo& info);
 QString CurrentVersion();
 bool IsNewer(const QString& remote, const QString& local);
 QString VersionMessage(const QString& remote, const QString& local);
@@ -50,8 +53,6 @@ signals:
     void progress(qint64 received, qint64 total);
     void finished(const QString& localPath);  // 校验通过才会发出
     void failed(const QString& message);
-private:
-    ReleaseInfo info_;
 };
 
 // 启动安装包（静默覆盖安装，用户级零 UAC）

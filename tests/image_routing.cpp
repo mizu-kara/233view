@@ -37,8 +37,8 @@ static void Open(const QString& path, const char* expected) {
 
 // Call the just-built DLL directly. No Shell registration or cache required.
 enum class Source { File, Anonymous, NameOnly };
-static void Badge(IClassFactory* factory, const QString& path, int side, unsigned color,
-                  int expectedSide, Source source = Source::File) {
+static QImage Thumbnail(IClassFactory* factory, const QString& path, int side,
+                        Source source = Source::File) {
     ComPtr<IThumbnailProvider> thumb;
     CHECK(SUCCEEDED(factory->CreateInstance(nullptr, IID_PPV_ARGS(&thumb))));
     if (source != Source::File) {
@@ -70,25 +70,139 @@ static void Badge(IClassFactory* factory, const QString& path, int side, unsigne
     CHECK(SUCCEEDED(thumb->GetThumbnail(side, &bitmap, &alpha)) && bitmap);
     BITMAP info{};
     CHECK(GetObjectW(bitmap, sizeof(info), &info) && info.bmBits && info.bmBitsPixel == 32);
-    // A large cache slot must not introduce padding around the small image.
-    const int requested = side;
-    CHECK(info.bmWidth == expectedSide && info.bmHeight == info.bmWidth);
-    side = info.bmWidth;
-    auto* pixels = static_cast<const unsigned*>(info.bmBits);
-    int count = 0, right = 0, bottom = 0;
-    for (int y = 0; y < side; ++y) {
-        for (int x = 0; x < side; ++x) {
-            if (pixels[y * side + x] != color) continue;
-            ++count;
-            right = qMax(right, x);
-            bottom = qMax(bottom, y);
+    CHECK(info.bmWidth == qMin(1024, side) && info.bmHeight == info.bmWidth);
+    const QImage result = QImage(static_cast<const uchar*>(info.bmBits), info.bmWidth, info.bmHeight,
+                                 info.bmWidthBytes, QImage::Format_ARGB32_Premultiplied).copy();
+    DeleteObject(bitmap);
+    return result;
+}
+
+// Fixtures below contain flat colors. The top must span the complete slot,
+// including both corners. White lettering must stay centered inside that band.
+static int Banner(const QImage& img, QRgb color) {
+    int s = img.width(), height = 0;
+    CHECK(s >= 16 && s == img.height());
+    while (height < s && img.pixel(0, height) == color) ++height;
+    CHECK(height >= 6 && height <= s / 2);
+    if (s >= 80) CHECK(qAbs(8 * height - s) <= 4);
+    int left = s, right = -1, top = s, bottom = -1;
+    for (int y = 0; y < height; ++y) {
+        CHECK(img.pixel(s - 1, y) == color);
+        for (int x = 0; x < s; ++x) {
+            QRgb p = img.pixel(x, y);
+            CHECK(qAlpha(p) == 255);
+            if (p == color) continue;
+            CHECK(qRed(p) >= qRed(color) && qGreen(p) >= qGreen(color) && qBlue(p) >= qBlue(color));
+            left = qMin(left, x); right = qMax(right, x);
+            top = qMin(top, y); bottom = qMax(bottom, y);
         }
     }
-    DeleteObject(bitmap);
-    std::printf("slot=%d expected=%08x pixels=%d right=%d bottom=%d\n",
-                requested, color, count, right, bottom);
-    CHECK(count > 10);
-    CHECK(right > side * 4 / 5 && bottom > side * 4 / 5);
+    CHECK(right > left && bottom > top);
+    CHECK(qAbs(left + right + 1 - s) <= 2 && qAbs(top + bottom + 1 - height) <= 2);
+    for (int y = height; y < s; ++y)
+        for (int x = 0; x < s; ++x) {
+            const QRgb p = img.pixel(x, y);
+            CHECK(p != color && p != 0xff163b2d && p != 0xff0c1a2b && p != 0xff8a4200);
+        }
+    return height;
+}
+
+// Explorer can downsample a previously cached larger thumbnail instead of
+// asking the provider again. Test both paths on the same white fixture.
+struct LabelMetrics { int band, cap, strong; };
+static LabelMetrics MeasureLabel(const QImage& image, QRgb bg) {
+    const int side = image.width();
+    auto strength = [bg](QRgb p) {
+        const int base = qRed(bg) + qGreen(bg) + qBlue(bg);
+        return 100 * (qRed(p) + qGreen(p) + qBlue(p) - base) / (765 - base);
+    };
+    int band = 0, strong = 0, top = side, bottom = -1;
+    while (band < side && strength(image.pixel(2, band)) < 50) ++band;
+    for (int y = 0; y < band; ++y) {
+        // Exclude the last row when resampling blends in the white content.
+        if (strength(image.pixel(2, y)) > 15) continue;
+        for (int x = side / 4; x < side * 3 / 4; ++x) {
+            const int ink = strength(image.pixel(x, y));
+            if (ink >= 40) { top = qMin(top, y); bottom = qMax(bottom, y); }
+            if (ink >= 68) ++strong;
+        }
+    }
+    return {band, bottom - top + 1, strong};
+}
+
+static void CheckCachedLabel(const QImage& from, QRgb bg) {
+    for (int target : {90,96,120,144,168,192}) {
+        if (from.width() < target) continue;
+        const auto label = MeasureLabel(from.scaled(target, target, Qt::IgnoreAspectRatio,
+                                                    Qt::SmoothTransformation), bg);
+        CHECK(qAbs(label.band - qRound(target / 8.0)) <= 1);
+        CHECK(qAbs(label.cap - qRound(target / 12.0)) <= 1);
+        CHECK(label.strong >= 8);
+    }
+}
+
+static void BannerMatrix(IClassFactory* factory, const QTemporaryDir& temp, const QString& file) {
+    // These PNG copies deliberately use different extensions. This isolates the
+    // label selection from machine-specific codecs (e.g. HEIC) and 3D loading.
+    struct Case { const char* ext; QRgb color; };
+    constexpr Case cases[] = {
+        {"png",0xff54bc7b}, {"psd",0xff439ed7}, {"psb",0xff327db6}, {"jpg",0xffe18b41},
+        {"jpeg",0xffe18b41}, {"gif",0xffbc5798}, {"bmp",0xff70849b}, {"tif",0xff8971ca},
+        {"tiff",0xff8971ca}, {"ai",0xffe68021}, {"pdf",0xffd94d49}, {"eps",0xff667686},
+        {"svg",0xffc57d31}, {"heic",0xff249f91}, {"heif",0xff249f91}, {"avif",0xff76a646},
+        {"jxr",0xffa463bb}, {"wdp",0xffa463bb}, {"fbx",0xff248ba3}, {"glb",0xff5979bb},
+        {"gltf",0xff497eb6}, {"obj",0xff6470ad}, {"stl",0xff428b94}
+    };
+    for (const auto& entry : cases) {
+        auto path = temp.filePath("label." + QString::fromLatin1(entry.ext));
+        CHECK(QFile::copy(file, path));
+        for (int s : {16,24,32,48,60,72,84,96,120,128,144,168,192,256,320,384,448,512}) {
+            const auto img = Thumbnail(factory, path, s);
+            const int bar = Banner(img, entry.color);
+            if (s == 96 || s == 256 || s == 512) CheckCachedLabel(img, entry.color);
+            // No pill, stroke or shadow may remain anywhere in a white preview.
+            for (int y = bar; y < s; ++y)
+                for (int x = 0; x < s; ++x) CHECK(img.pixel(x,y) == 0xffffffff);
+        }
+    }
+    std::puts("PASS: 23 extensions x 18 physical sizes, centered text and no corner pixels");
+    std::puts("PASS: 23 labels stay legible after cached thumbnail downsampling");
+    // Same content geometry at all resolutions, including narrow and tiny inputs.
+    const QSize sources[] = {{1,1},{8,4},{4,8},{512,8},{8,512},{1024,768},{1920,1080},
+                             {2560,1440},{3840,2160},{4096,2160},{1080,1920},{2160,3840}};
+    for (const auto& size : sources) {
+        QImage input(size, QImage::Format_ARGB32);
+        input.fill(QColor(34, 72, 123));
+        const auto path = temp.filePath("geometry.png");
+        CHECK(input.save(path));
+        for (int s : {32,48,96,144,256,384,512}) {
+            const auto img = Thumbnail(factory, path, s);
+            const int bar = Banner(img, 0xff54bc7b);
+            QRect bounds;
+            for (int y = bar; y < s; ++y)
+                for (int x = 0; x < s; ++x)
+                    if (qRed(img.pixel(x,y)) < 120) bounds |= QRect(x,y,1,1);
+            CHECK(!bounds.isEmpty());
+            double scale = qMin(double(s) / size.width(), double(s - bar) / size.height());
+            CHECK(qAbs(bounds.width() - qMax(1, qRound(scale * size.width()))) <= 1);
+            CHECK(qAbs(bounds.height() - qMax(1, qRound(scale * size.height()))) <= 1);
+            CHECK(qAbs(bounds.left() + bounds.right() + 1 - s) <= 1);
+            CHECK(qAbs(bounds.top() + bounds.bottom() + 1 - s - bar) <= 1);
+        }
+    }
+    std::puts("PASS: 12 input resolutions/aspect ratios x 7 shell sizes");
+    const auto clear = temp.filePath("clear.png");
+    QImage empty(48,48,QImage::Format_ARGB32);
+    empty.fill(Qt::transparent);
+    CHECK(empty.save(clear));
+    for (int s : {96,256,768,1024,2048}) {
+        const auto img = Thumbnail(factory, clear, s);
+        const int bar = Banner(img, 0xff54bc7b);
+        bool checker = false;
+        for (int x = 0; x < img.width(); ++x)
+            checker |= img.pixel(x, bar + 1) == 0xffcccccc;
+        CHECK(checker && img.pixel(0, bar + 1) == 0xffffffff);
+    }
 }
 
 int main(int argc, char** argv) {
@@ -179,14 +293,38 @@ int main(int argc, char** argv) {
     const CLSID clsid = {0x7F3B2C91,0x6E4D,0x4A85,{0x9C,0x1E,0x2B,0x8D,0x5F,0x70,0xA3,0xC4}};
     ComPtr<IClassFactory> factory;
     CHECK(getFactory && SUCCEEDED(getFactory(clsid, IID_PPV_ARGS(&factory))));
-    constexpr unsigned green = 0xff163b2d, brown = 0xff8a4200;
-    Badge(factory.Get(), file, 96, green, 96);
-    Badge(factory.Get(), file, 512, green, 100);
-    Badge(factory.Get(), wrong, 256, brown, 100);
-    Badge(factory.Get(), wrong, 256, green, 100, Source::Anonymous);
-    Badge(factory.Get(), file, 256, brown, 100, Source::NameOnly);
-    Badge(factory.Get(), vector, 96, green, 96);
-    Badge(factory.Get(), retry, 384, green, 384);
+    constexpr unsigned green = 0xff54bc7b, orange = 0xffc57d31;
+    Banner(Thumbnail(factory.Get(), file, 96), green);
+    Banner(Thumbnail(factory.Get(), file, 512), green);
+    Banner(Thumbnail(factory.Get(), wrong, 256), orange);
+    Banner(Thumbnail(factory.Get(), wrong, 256, Source::Anonymous), green);
+    Banner(Thumbnail(factory.Get(), file, 256, Source::NameOnly), orange);
+    Banner(Thumbnail(factory.Get(), vector, 96), green);
+    Banner(Thumbnail(factory.Get(), retry, 384), green);
+    BannerMatrix(factory.Get(), temp, file);
+
+    const auto meshFile = temp.filePath("triangle.obj");
+    Write(meshFile, "mtllib external.mtl\nv -1 -1 0\nv 1 -1 0\nv 0 1 0\nf 1 2 3\n");
+    Banner(Thumbnail(factory.Get(), meshFile, 96, Source::Anonymous), 0xff6470ad);
+    const auto stlFile = temp.filePath("triangle.stl");
+    Write(stlFile, "solid tri\nfacet normal 0 0 1\nouter loop\nvertex -1 -1 0\nvertex 1 -1 0\n"
+                   "vertex 0 1 0\nendloop\nendfacet\nendsolid tri\n");
+    Banner(Thumbnail(factory.Get(), stlFile, 96, Source::Anonymous), 0xff428b94);
+    const auto models = qEnvironmentVariable("V233_MODEL_FIXTURES");
+    if (!models.isEmpty()) {
+        for (const auto& m : {std::pair{"stone.fbx",0xff248ba3u}, {"jewel.glb",0xff5979bbu},
+                              {"quartz.gltf",0xff497eb6u}, {"facet.stl",0xff428b94u},
+                              {"mesh.obj",0xff6470adu}}) {
+            auto path = QDir(models).filePath(QString::fromLatin1(m.first));
+            for (int side : {96,256}) {
+                const auto model = Thumbnail(factory.Get(), path, side, Source::Anonymous);
+                Banner(model, m.second);
+                const QRgb center = model.pixel(side/2,side/2);
+                CHECK(center != 0xffffffff && center != 0xffcccccc);
+            }
+        }
+        std::puts("PASS: 5 self-contained model streams x 2 sizes");
+    }
     factory.Reset();
     QCoreApplication::setLibraryPaths(originalPaths);
     checkPages();  // Also cover the installed Qt TIFF handler, if available.

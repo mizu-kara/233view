@@ -4,6 +4,7 @@
 // 键存在且非空才覆盖；整段缺失、文件缺失都算正常（分发者可删），
 // 只有「文件存在但 QSettings 解析报错」才升 WARN。
 #include "branding.h"
+#include "updater.h"
 
 #include "log.h"
 #include "v233/version.h"
@@ -42,8 +43,11 @@ const Info& Get() {
     g_info.productName = QStringLiteral(V233_PRODUCT_NAME);
     g_info.author      = QStringLiteral(V233_AUTHOR);
     g_info.copyright   = QString::fromUtf8(V233_COPYRIGHT);
-    g_info.releasesUrl = QStringLiteral("https://github.com/mizu-kara/233view/releases/latest");
-    g_info.updateChannel = QStringLiteral("stable");
+    // Even when upgrading over the upstream branding.ini, keep both update
+    // buttons on the LightAH branch. Missing or stale INI files are harmless.
+    g_info.releasesUrl = QStringLiteral("https://github.com/mizu-kara/233view/tree/LightAH%E7%89%88%E6%9C%AC/LightAH");
+    g_info.updateUrl = updater::ManifestUrl();
+    g_info.updateChannel = QStringLiteral("LightAH");
 
     const QString path =
         QCoreApplication::applicationDirPath() + QStringLiteral("/branding.ini");
@@ -59,14 +63,10 @@ const Info& Get() {
     }
 
     QStringList overridden;
-    if (Apply(s, QStringLiteral("about/product_name"), g_info.productName))
-        overridden << QStringLiteral("product_name");
     if (Apply(s, QStringLiteral("about/author"), g_info.author))
         overridden << QStringLiteral("author");
     if (Apply(s, QStringLiteral("about/email"), g_info.email))
         overridden << QStringLiteral("email");
-    if (Apply(s, QStringLiteral("about/releases_url"), g_info.releasesUrl))
-        overridden << QStringLiteral("releases_url");
     if (Apply(s, QStringLiteral("about/copyright"), g_info.copyright))
         overridden << QStringLiteral("copyright");
     if (Apply(s, QStringLiteral("about/license_line"), g_info.licenseLine))
@@ -77,10 +77,6 @@ const Info& Get() {
         overridden << QStringLiteral("feedback");
     if (Apply(s, QStringLiteral("about/footnote"), g_info.footnote))
         overridden << QStringLiteral("footnote");
-    if (Apply(s, QStringLiteral("update/url"), g_info.updateUrl))
-        overridden << QStringLiteral("update.url");
-    if (Apply(s, QStringLiteral("update/channel"), g_info.updateChannel))
-        overridden << QStringLiteral("update.channel");
     if (Apply(s, QStringLiteral("wiki/base_url"), g_info.wikiBaseUrl))
         overridden << QStringLiteral("wiki.base_url");
 

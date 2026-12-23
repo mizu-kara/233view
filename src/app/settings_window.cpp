@@ -499,7 +499,7 @@ QFrame* MakeCard(QWidget* parent, const QString& title = QString()) {
 }
 
 QWidget* MakeRow(QWidget* parent, const QString& label, const QString& desc, QWidget* control,
-                 const QString& warnSuffix = QString()) {
+                 const QString& warnSuffix = QString(), bool wrapDescription = false) {
     auto* row = new QWidget(parent);
     auto* lay = new QHBoxLayout(row);
     lay->setContentsMargins(0, 0, 0, 0);
@@ -521,6 +521,7 @@ QWidget* MakeRow(QWidget* parent, const QString& label, const QString& desc, QWi
         if (!desc.isEmpty()) {
             auto* d = new QLabel(desc, row);
             d->setObjectName(QStringLiteral("RowDesc"));
+            d->setWordWrap(wrapDescription);
             d->setFont(UiFont(dim::font_size_caption));
             descRow->addWidget(d, 1);
         }
@@ -1725,6 +1726,28 @@ QWidget* SettingsWindow::buildPageCache() {
     lay->setSpacing(dim::space_lg);
     lay->addWidget(MakeHeader(page, T("W-3"), T("W-3s")));
 
+    auto* shell = MakeCard(page);
+    auto* row = new QHBoxLayout();
+    row->setSpacing(dim::space_lg);
+    auto* text = new QVBoxLayout();
+    text->setSpacing(4);
+    auto* title = MakeNote(shell, T("CA-ex-title"), "RowLabel");
+    title->setFont(UiFont(dim::font_size_body_lg, QFont::DemiBold));
+    text->addWidget(title);
+    text->addWidget(MakeNote(shell, T("CA-ex-note"), "RowDesc"));
+    row->addLayout(text, 1);
+    explorerButton_ = MakeButton(shell, T("CA-ex-btn"), "primary");
+    explorerButton_->setObjectName(QStringLiteral("RefreshExplorerThumbnails"));
+    explorerButton_->setAutoDefault(false);
+    explorerButton_->setAccessibleDescription(T("CA-ex-note"));
+    connect(explorerButton_, &QPushButton::clicked, this, &SettingsWindow::startExplorerRefresh);
+    row->addWidget(explorerButton_, 0, Qt::AlignVCenter);
+    CardLayout(shell)->addLayout(row);
+    explorerMessage_ = MakeNote(shell, QString(), "ExplorerRefreshStatus");
+    CardLayout(shell)->addWidget(explorerMessage_);
+    updateExplorerRefreshUi();
+    lay->addWidget(shell);
+
     // 位置
     QFrame* c1 = MakeCard(page);
     auto* box = new QWidget(c1);
@@ -1742,7 +1765,7 @@ QWidget* SettingsWindow::buildPageCache() {
         QDesktopServices::openUrl(QUrl::fromLocalFile(Config::CacheDir()));
     });
     bl->addWidget(openDir);
-    CardLayout(c1)->addWidget(MakeRow(c1, T("CA-1"), T("CA-1d"), box));
+    CardLayout(c1)->addWidget(MakeRow(c1, T("CA-1"), T("CA-1d"), box, {}, true));
     lay->addWidget(c1);
 
     // 占用
@@ -1815,7 +1838,7 @@ QWidget* SettingsWindow::buildPageCache() {
         c.Save();
         rebuild();  // refreshCacheUsage trims and measures on a worker.
     });
-    CardLayout(c3)->addWidget(MakeRow(c3, T("CA-5"), T("CA-5d"), cap));
+    CardLayout(c3)->addWidget(MakeRow(c3, T("CA-5"), T("CA-5d"), cap, {}, true));
     if (cur == 0) {
         auto* warn = MakeNote(c3, T("CA-5w"), "RowDescWarn");
         warn->setObjectName(QStringLiteral("RowDescWarn"));
@@ -1828,6 +1851,53 @@ QWidget* SettingsWindow::buildPageCache() {
 
     refreshCacheUsage();
     return page;
+}
+
+void SettingsWindow::startExplorerRefresh() {
+    if (explorerResult_.state == explorer::State::Running) return;
+    explorerResult_ = {explorer::State::Running};
+    updateExplorerRefreshUi();
+
+    // The page can be rebuilt while the worker is running (theme/language changes).
+    // Only the window owns the watcher. No widget crosses the thread boundary.
+    auto* task = new QFutureWatcher<explorer::Result>(this);
+    connect(task, &QFutureWatcher<explorer::Result>::finished, this, [this, task] {
+        explorerResult_ = task->result();
+        task->deleteLater();
+        updateExplorerRefreshUi();
+        log::Info(QStringLiteral("explorer-cache"),
+                  QStringLiteral("state=%1 hr=%2 bytesBefore=%3 refreshed=%4")
+                      .arg(int(explorerResult_.state)).arg(quint32(explorerResult_.error), 8, 16, QLatin1Char('0'))
+                      .arg(explorerResult_.bytesBefore).arg(explorerResult_.viewsRefreshed));
+    });
+    task->setFuture(QtConcurrent::run(&explorer::ClearAndRefresh));
+}
+
+void SettingsWindow::updateExplorerRefreshUi() {
+    if (!explorerButton_ || !explorerMessage_) return;
+    using State = explorer::State;
+    const auto state = explorerResult_.state;
+    const bool running = state == State::Running;
+    explorerButton_->setEnabled(!running);
+    explorerButton_->setText(T(running ? "CA-ex-wait" : "CA-ex-btn"));
+
+    QString message;
+    switch (state) {
+        case State::Complete: message = T("CA-ex-ok"); break;
+        case State::RefreshManually: message = T("CA-ex-manual"); break;
+        case State::Busy: message = T("CA-ex-busy"); break;
+        case State::Failed:
+            message = FillBracket(T("CA-ex-fail"), QStringLiteral("0x%1").arg(
+                quint32(explorerResult_.error), 8, 16, QLatin1Char('0')));
+            break;
+        default: break;
+    }
+    const auto& palette = ui::Current();
+    const auto color = state == State::Complete ? palette.state_ok :
+                       state == State::Failed ? palette.state_danger : palette.state_warn;
+    explorerMessage_->setStyleSheet(QStringLiteral("color:%1;").arg(ui::C(color).name()));
+    explorerMessage_->setText(message);
+    explorerMessage_->setVisible(!message.isEmpty());
 }
 
 void SettingsWindow::refreshCacheUsage() {
@@ -2075,9 +2145,9 @@ QWidget* SettingsWindow::buildPageAbout() {
     });
     al->addWidget(newver);
 
-    // 检查更新：只有 branding.ini 配了 update/url 才出现（默认完全不联网）
+    // LightAH 只在用户点击时查询专属更新清单。
     if (!branding::Get().updateUrl.isEmpty()) {
-        auto* checkUpd = MakeButton(acts, T("UP-1"));
+        auto* checkUpd = MakeButton(acts, T("UP-1") + QStringLiteral(" · LightAH"));
         connect(checkUpd, &QPushButton::clicked, this, [this, checkUpd] {
             checkUpd->setEnabled(false);
             checkUpd->setText(T("UP-4"));
@@ -2085,7 +2155,7 @@ QWidget* SettingsWindow::buildPageAbout() {
             doCheckUpdate([button = QPointer<QPushButton>(checkUpd)] {
                 if (!button) return;
                 button->setEnabled(true);
-                button->setText(T("UP-1"));
+                button->setText(T("UP-1") + QStringLiteral(" · LightAH"));
             });
         });
         al->addWidget(checkUpd);
