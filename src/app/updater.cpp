@@ -3,7 +3,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
-#include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -16,6 +16,7 @@
 #include <QVersionNumber>
 
 #include "log.h"
+#include "i18n.h"
 #include "v233/version.h"
 
 namespace v233 {
@@ -29,6 +30,7 @@ QNetworkRequest MakeRequest(const QUrl& url) {
     // 更新请求不携带任何本机信息（无机器指纹、无版本上报之外的内容）
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                      QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setTransferTimeout(30000);
     return req;
 }
 
@@ -36,23 +38,38 @@ QNetworkRequest MakeRequest(const QUrl& url) {
 
 QString CurrentVersion() { return QStringLiteral(V233_VERSION_STRING); }
 
-Checker::Checker(QObject* parent) : QObject(parent) {}
+bool IsNewer(const QString& remote, const QString& local) {
+    return QVersionNumber::compare(QVersionNumber::fromString(remote).normalized(),
+                                   QVersionNumber::fromString(local).normalized()) > 0;
+}
+
+QString VersionMessage(const QString& remote, const QString& local) {
+    return i18n::T(IsNewer(remote, local) ? "UP-3" : "UP-2").arg(local, remote);
+}
+
+Checker::Checker(QObject* parent) : QObject(parent) {
+    connect(this, &Checker::failed, this, [](const QString& message) {
+        log::Warn(QStringLiteral("updater"), message);
+    });
+}
 
 void Checker::check(const QString& manifestUrl) {
-    manifestUrl_ = manifestUrl.trimmed();
-    if (manifestUrl_.isEmpty()) {
+    if (manifestUrl.trimmed().isEmpty()) {
         emit failed(QStringLiteral("没有配置更新地址（branding.ini 的 update/url）"));
         return;
     }
-    const QUrl url(manifestUrl_);
+    const QUrl url(manifestUrl.trimmed());
     if (!url.isValid() || url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0) {
         emit failed(QStringLiteral("更新地址必须是 https"));
         return;
     }
 
     auto* nam = new QNetworkAccessManager(this);
-    QNetworkReply* reply = nam->get(MakeRequest(url));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, nam] {
+    auto request = MakeRequest(url);
+    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+    request.setRawHeader("Cache-Control", "no-cache");
+    QNetworkReply* reply = nam->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, nam, url] {
         reply->deleteLater();
         nam->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
@@ -73,25 +90,24 @@ void Checker::check(const QString& manifestUrl) {
         info.notes = o.value(QStringLiteral("notes")).toString();
         QString rawUrl = o.value(QStringLiteral("url")).toString().trimmed();
         // 相对地址相对于 manifest 位置解析（方便把 manifest 和安装包放同一目录）
-        const QUrl resolved = QUrl(manifestUrl_).resolved(QUrl(rawUrl));
+        const QUrl resolved = url.resolved(QUrl(rawUrl));
         info.url = resolved.toString();
 
-        if (!info.valid()) {
+        if (rawUrl.isEmpty() || !info.valid()) {
             emit failed(QStringLiteral("版本信息缺少 version 或 url"));
             return;
         }
-        const QVersionNumber remote = QVersionNumber::fromString(info.version);
-        const QVersionNumber local = QVersionNumber::fromString(CurrentVersion());
-        if (remote.isNull() || local.isNull()) {
+        qsizetype end = 0;
+        if (QVersionNumber::fromString(info.version, &end).isNull() || end != info.version.size()) {
             emit failed(QStringLiteral("版本号无法比较：%1").arg(info.version));
             return;
         }
-        if (QVersionNumber::compare(remote, local) > 0) {
-            log::Info(QStringLiteral("updater"),
-                      QStringLiteral("发现新版本 %1（当前 %2）").arg(info.version, CurrentVersion()));
+        log::Info(QStringLiteral("updater"),
+                  QStringLiteral("本机 %1，清单版本 %2").arg(CurrentVersion(), info.version));
+        if (IsNewer(info.version, CurrentVersion())) {
             emit updateAvailable(info);
         } else {
-            emit upToDate();
+            emit upToDate(info.version);
         }
     });
 }
@@ -114,7 +130,6 @@ void Downloader::start(const ReleaseInfo& info) {
                   QStringLiteral("/233View-update");
     QDir().mkpath(dir);
     const QString path = dir + QStringLiteral("/") + QFileInfo(url.path()).fileName();
-    QFile::remove(path);
 
     auto* nam = new QNetworkAccessManager(this);
     QNetworkReply* reply = nam->get(MakeRequest(url));
@@ -144,13 +159,15 @@ void Downloader::start(const ReleaseInfo& info) {
             return;
         }
 
-        QFile f(path);
+        QSaveFile f(path);
         if (!f.open(QIODevice::WriteOnly)) {
             emit failed(QStringLiteral("无法写入临时文件：%1").arg(path));
             return;
         }
-        f.write(data);
-        f.close();
+        if (f.write(data) != data.size() || !f.commit()) {
+            emit failed(QStringLiteral("无法保存安装包：%1").arg(f.errorString()));
+            return;
+        }
         log::Info(QStringLiteral("updater"),
                   QStringLiteral("下载完成并校验通过：%1").arg(path));
         emit finished(path);

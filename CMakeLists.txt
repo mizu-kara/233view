@@ -275,6 +275,13 @@ if(V233_BUILD_APP)
         target_link_libraries(233Render PRIVATE Qt6::Gui ole32 oleaut32)
 
         if(BUILD_TESTING AND WIN32)
+            add_executable(updater_test tests/updater_test.cpp src/app/updater.cpp
+                src/app/updater.h src/app/i18n.cpp src/app/log.cpp)
+            target_include_directories(updater_test PRIVATE src/app "${CMAKE_BINARY_DIR}/gen")
+            target_link_libraries(updater_test PRIVATE Qt6::Core Qt6::Network)
+            add_test(NAME updater_versions COMMAND "${CMAKE_COMMAND}" -E env
+                "PATH=$<TARGET_FILE_DIR:Qt6::Core>;$ENV{PATH}" "$<TARGET_FILE:updater_test>")
+
             # Keep the synthetic decoder out of the shipping decoders directory.
             set(test_dir "${CMAKE_BINARY_DIR}/routing-test")
             add_library(retry_decoder SHARED tests/retry_decoder.cpp)

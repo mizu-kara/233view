@@ -34,6 +34,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QProgressDialog>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -1214,11 +1215,13 @@ void SettingsWindow::refreshThumbState() {
 void SettingsWindow::doCheckUpdate(std::function<void()> done) {
     auto* checker = new v233::updater::Checker(this);
 
-    connect(checker, &v233::updater::Checker::upToDate, this, [this, checker, done] {
-        checker->deleteLater();
-        QMessageBox::information(this, T("UP-1"), T("UP-2"));
-        done();
-    });
+    connect(checker, &v233::updater::Checker::upToDate, this,
+            [this, checker, done](const QString& remote) {
+                checker->deleteLater();
+                QMessageBox::information(this, T("UP-1"),
+                                         updater::VersionMessage(remote, updater::CurrentVersion()));
+                done();
+            });
 
     connect(checker, &v233::updater::Checker::failed, this,
             [this, checker, done](const QString& msg) {
@@ -1233,7 +1236,7 @@ void SettingsWindow::doCheckUpdate(std::function<void()> done) {
                 const auto ret = QMessageBox::question(
                     this, T("UP-1"),
                     QStringLiteral("%1\n\n%2\n\n%3")
-                        .arg(T("UP-3").arg(info.version),
+                        .arg(updater::VersionMessage(info.version, updater::CurrentVersion()),
                              info.notes.isEmpty() ? QString() : info.notes, T("UP-7")),
                     QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
                 if (ret != QMessageBox::Yes) {
@@ -2075,9 +2078,11 @@ QWidget* SettingsWindow::buildPageAbout() {
         connect(checkUpd, &QPushButton::clicked, this, [this, checkUpd] {
             checkUpd->setEnabled(false);
             checkUpd->setText(T("UP-4"));
-            doCheckUpdate([this, checkUpd] {
-                checkUpd->setEnabled(true);
-                checkUpd->setText(T("UP-1"));
+            // Switching languages or themes may rebuild the page mid-request.
+            doCheckUpdate([button = QPointer<QPushButton>(checkUpd)] {
+                if (!button) return;
+                button->setEnabled(true);
+                button->setText(T("UP-1"));
             });
         });
         al->addWidget(checkUpd);

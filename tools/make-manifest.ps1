@@ -40,7 +40,9 @@ if (-not $Notes) {
         }
     }
 }
-if (-not $Notes) { $Notes = "233VIEW $Version" }
+# Up to 2.1.7, the confirmation dialog printed a literal version placeholder.
+# Keep the actual target visible to those clients before they install.
+$Notes = ("233VIEW $Version" + "`n" + $Notes).Trim()
 
 $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
 $size = (Get-Item $setup).Length

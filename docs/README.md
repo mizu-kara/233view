@@ -1,6 +1,6 @@
 # 233VIEW 文档导航
 
-**2026-12-23 · 工作区 2.1.8 候选版 · 稳定版 [v2.1.7](https://github.com/mizu-kara/233view/releases/tag/v2.1.7) · 基线 `381e457`**
+**2026-12-23 · 稳定版 [v2.1.8](https://github.com/mizu-kara/233view/releases/tag/v2.1.8) · [对应源码](https://github.com/mizu-kara/233view/tree/v2.1.8)**
 
 [项目首页](../README.md) · [更新日志](../CHANGELOG.md) · [离线百科源文件](../wiki-src/wiki.json)
 

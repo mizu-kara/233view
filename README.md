@@ -2,9 +2,9 @@
 
 Windows x64 看图器和资源管理器缩略图扩展。可直接浏览设计稿、多页 PDF、常用图片和静态 3D 模型。
 
-**当前稳定版 [v2.1.7](https://github.com/mizu-kara/233view/releases/tag/v2.1.7)** · [更新日志](CHANGELOG.md) · [项目进度](docs/02-项目进度.md) · [全部文档](docs/README.md)
+**当前稳定版 [v2.1.8](https://github.com/mizu-kara/233view/releases/tag/v2.1.8)** · [更新日志](CHANGELOG.md) · [项目进度](docs/02-项目进度.md) · [全部文档](docs/README.md)
 
-**本地候选版 2.1.8**　[新手百科](wiki/index.html) 已重写。下载链接仍指向已发布的稳定版。下文按当前源码说明。
+从 2.1.7 更新时，若旧版弹窗标题仍显示「[版本号]」，请看更新说明第一行的「233VIEW 2.1.8」。安装新版后再次检查，会同时显示本机和最新发布版本。新用户可先看[新手百科](wiki/index.html)。
 
 ## 安装与使用
 

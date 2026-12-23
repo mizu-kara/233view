@@ -1,7 +1,7 @@
 // updater.h — 软件内更新（V1.2）
 //
 // 流程：拉 manifest -> 比对版本 -> 下载安装包 -> 校验 sha256 -> 启动安装包。
-// 设计见 docs/13 §3（本文档与实现的差异记录在 §3.7：签名推迟，先靠 HTTPS+sha256）。
+// 更新流程见 docs/13 §3。
 //
 // 硬约束：
 //   1. 只有用户点「检查更新」才发起网络请求（默认完全离线）
@@ -25,6 +25,8 @@ struct ReleaseInfo {
 };
 
 QString CurrentVersion();
+bool IsNewer(const QString& remote, const QString& local);
+QString VersionMessage(const QString& remote, const QString& local);
 
 // 检查更新：异步，结果走信号
 class Checker : public QObject {
@@ -34,10 +36,8 @@ public:
     void check(const QString& manifestUrl);
 signals:
     void updateAvailable(const v233::updater::ReleaseInfo& info);
-    void upToDate();
+    void upToDate(const QString& remoteVersion);
     void failed(const QString& message);
-private:
-    QString manifestUrl_;
 };
 
 // 下载安装包：异步，成功后才回调
