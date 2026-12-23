@@ -1,8 +1,8 @@
 {
-  "version": "2.2.0.2",
+  "version": "2.2.0.3",
   "channel": "LightAH",
   "url": "https://raw.githubusercontent.com/mizu-kara/233view/refs/heads/LightAH%E7%89%88%E6%9C%AC/LightAH/233View-LightAH-x64-setup.exe",
-  "sha256": "ee1c585e5b353f826eb89ea11105ade43c3f430af91a1021b02fad4dd8d9a2b0",
-  "size": 15400254,
-  "notes": "233VIEW LightAH 2.2.0.2\n修复大 PSD、PSB 和 PDF 在资源管理器中只显示文件图标的问题。PSD 跳过大型元数据和图层，按需读取预览或合并图。PDF 按需渲染首页，保留原有大小限制。"
+  "sha256": "5f2bf90afcbf16379ad9099df7a288580a787d5fbda9b3989a432809d63f31d4",
+  "size": 15402731,
+  "notes": "233VIEW LightAH 2.2.0.3\n修正 3D 查看器上下拖动的旋转方向，左右旋转、滚轮缩放和平面图片拖动保持原样。包含 2.2.0.2 的大 PSD、PSB 和 PDF 缩略图修复。"
 }

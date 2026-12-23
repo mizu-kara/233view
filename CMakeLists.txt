@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(233View VERSION 2.2.0.2 LANGUAGES C CXX)
+project(233View VERSION 2.2.0.3 LANGUAGES C CXX)
 
 include(CTest)
 
@@ -224,6 +224,11 @@ if(V233_BUILD_APP)
         configure_file(resources/version.rc.in
                        "${CMAKE_BINARY_DIR}/gen/v233/version.rc" @ONLY)
 
+        # Track the generated header explicitly for the same localized MSVC
+        # builds. A version bump must update the UI and updater together.
+        set_property(SOURCE src/app/main.cpp src/app/branding.cpp src/app/agent_pipe.cpp
+            src/app/settings_window.cpp src/app/updater.cpp src/mcp/main.cpp
+            APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/gen/v233/version.h")
         # Keep the translation table a build input even if MSVC's localized
         # /showIncludes output isn't recognized by Ninja.
         set_property(SOURCE src/app/i18n.cpp APPEND PROPERTY OBJECT_DEPENDS
@@ -287,6 +292,14 @@ if(V233_BUILD_APP)
         target_link_libraries(233Render PRIVATE Qt6::Gui ole32 oleaut32)
 
         if(BUILD_TESTING AND WIN32)
+            add_executable(orbit_test tests/orbit_test.cpp
+                src/app/canvas_widget.cpp src/app/canvas_widget.h src/app/ui/theme.cpp)
+            target_include_directories(orbit_test PRIVATE src/app)
+            target_link_libraries(orbit_test PRIVATE v233_core Qt6::Widgets)
+            add_test(NAME viewer_3d_orbit COMMAND "${CMAKE_COMMAND}" -E env
+                "PATH=$<TARGET_FILE_DIR:Qt6::Core>;$ENV{PATH}"
+                "$<TARGET_FILE:orbit_test>")
+
             add_executable(file_actions_test tests/file_actions_test.cpp
                 src/app/file_actions.cpp src/app/file_session.cpp src/app/i18n.cpp
                 src/app/ui/theme.cpp src/app/image_loader.cpp src/app/cache_store.cpp)
