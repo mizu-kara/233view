@@ -26,6 +26,7 @@
 using std::max;
 using std::min;
 #include <gdiplus.h>
+#include "../app/ui/tokens.h"
 #include <shlwapi.h>
 #include <thumbcache.h>
 
@@ -87,29 +88,17 @@ void EnsureGdiplus() {
     });
 }
 
-// 只用于资源管理器。看图器的设置页继续使用自己的深色标签。
-struct BannerStyle {
-    const char* label;
-    uint32_t rgb;
-};
-
-constexpr BannerStyle kBanners[] = {
-    {"PNG",  0x54BC7B}, {"PSD",  0x439ED7}, {"PSB",  0x327DB6}, {"PS",   0x439ED7},
-    {"JPG",  0xE18B41}, {"GIF",  0xBC5798}, {"BMP",  0x70849B}, {"TIFF", 0x8971CA},
-    {"AI",   0xE68021}, {"PDF",  0xD94D49}, {"EPS",  0x667686}, {"SVG",  0xC57D31},
-    {"HEIC", 0x249F91}, {"AVIF", 0x76A646}, {"JXR",  0xA463BB}, {"WEBP", 0x249FB4},
-    {"FBX",  0x248BA3}, {"GLB",  0x5979BB}, {"GLTF", 0x497EB6}, {"OBJ",  0x6470AD},
-    {"STL",  0x428B94}, {"ASE",  0x9564CE}, {"SAI",  0x4A8BC6}, {"DDS",  0x528ABA},
-    {"JXL",  0x7966C5}, {"TGA",  0xC07650}, {"ARW",  0xB38A3A}, {"CR2",  0xB38A3A},
-    {"DNG",  0xB38A3A}, {"NEF",  0xB38A3A}, {"RAW",  0xB38A3A},
-};
+using BannerStyle = v233::ui::badge::FormatStyle;
 
 const BannerStyle* BannerFor(const char* format) {
     if (!format || !*format) return nullptr;
-    for (const auto& style : kBanners) {
-        if (_stricmp(style.label, format) == 0) return &style;
+    const BannerStyle* model = nullptr;
+    for (const auto& style : v233::ui::badge::kFormats) {
+        if (_stricmp(style.text, format) == 0) return &style;
+        if (_stricmp(style.text, "FBX") == 0) model = &style;
     }
-    return nullptr;  // ICO 等系统图标不参与
+    return (!_stricmp(format, "GLB") || !_stricmp(format, "GLTF") ||
+            !_stricmp(format, "OBJ") || !_stricmp(format, "STL")) ? model : nullptr;
 }
 
 int BannerHeight(int side) {
@@ -120,18 +109,18 @@ int BannerHeight(int side) {
     return std::min((side + 1) / 2, std::max((side + 4) / 8, minHeight));
 }
 
-void DrawBanner(Gdiplus::Graphics& g, int side, int height, const BannerStyle& style) {
+void DrawBanner(Gdiplus::Graphics& g, int side, int height, const char* label, const BannerStyle& style) {
     using namespace Gdiplus;
     g.SetSmoothingMode(SmoothingModeNone);
     g.SetPixelOffsetMode(PixelOffsetModeNone);
-    SolidBrush background(Color(0xFF000000u | style.rgb));
+    SolidBrush background(Color(style.bg));
     g.FillRectangle(&background, 0, 0, side, height);
 
     // 用大写字形的实际轮廓定位。按行高居中会被字体留给下伸笔画的空白推偏。
     WCHAR text[16]{};
     int n = 0;
-    while (n < 15 && style.label[n]) {
-        text[n] = static_cast<WCHAR>(style.label[n]);
+    while (n < 15 && label[n]) {
+        text[n] = static_cast<WCHAR>(label[n]);
         ++n;
     }
     // 保持字重，避免大档位的细字在缓存缩小时丢失笔画。
@@ -151,8 +140,8 @@ void DrawBanner(Gdiplus::Graphics& g, int side, int height, const BannerStyle& s
     glyphs.Transform(&transform);
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetPixelOffsetMode(PixelOffsetModeHalf);
-    SolidBrush white(Color(255, 255, 255, 255));
-    g.FillPath(&white, &glyphs);
+    SolidBrush ink(Color(style.fg));
+    g.FillPath(&ink, &glyphs);
 }
 
 // 棋盘格仅铺在图片矩形下方。透明像素显示方格，不透明图片会完全覆盖它。
@@ -269,7 +258,7 @@ HBITMAP FinalizeThumbnail(const uint8_t* bgra, uint32_t w, uint32_t h, uint32_t 
                         Gdiplus::UnitPixel, &attributes) != Gdiplus::Ok)
             return nullptr;
     }
-    if (banner) DrawBanner(g, side, bar, *banner);
+    if (banner) DrawBanner(g, side, bar, format, *banner);
     g.Flush(Gdiplus::FlushIntentionSync);
 
     Gdiplus::Rect lockRect(0, 0, static_cast<INT>(side), static_cast<INT>(side));

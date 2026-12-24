@@ -186,13 +186,14 @@ QString writeExport(const ExportSource& s, ExportOptions o, const QString& targe
     return {};
 }
 
-bool confirmDelete(QWidget* parent, const QString& path, const QImage& image, bool multi) {
+bool confirmDelete(QWidget* parent, const QString& path, const QImage& image, bool multi, DeleteMode mode) {
+    const bool permanent = mode == DeleteMode::Permanent;
     QDialog dialog(parent);
-    setup(dialog, T("FI-delete"));
+    setup(dialog, T(permanent ? "FI-permanent" : "FI-delete"));
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(24, 20, 24, 20);
     layout->setSpacing(16);
-    layout->addWidget(label(T("FI-confirm"), "PageTitle"));
+    layout->addWidget(label(T(permanent ? "FI-permanentConfirm" : "FI-confirm"), "PageTitle"));
     auto* details = row(layout);
     auto* preview = new QLabel;
     preview->setFixedSize(76, 64);
@@ -208,19 +209,22 @@ bool confirmDelete(QWidget* parent, const QString& path, const QImage& image, bo
     info->addWidget(location);
     info->addWidget(label(QLocale().formattedDataSize(file.size())));
     details->addLayout(info, 1);
-    auto* note = label(T(multi ? "FI-whole" : "FI-trashHint"), multi ? "RowDescWarn" : "ConfirmBody");
+    auto* note = label(T(permanent ? "FI-permanentHint" : multi ? "FI-whole" : "FI-trashHint"),
+                       (permanent || multi) ? "RowDescWarn" : "ConfirmBody");
     note->setWordWrap(true);
     layout->addWidget(note);
     auto* actions = row(layout);
     actions->addStretch();
     auto* cancel = button(T("D-cancel"));
-    auto* trash = button(T("FI-trash"), "danger");
+    auto* confirm = button(T(permanent ? "FI-permanent" : "FI-trash"), "danger");
     actions->addWidget(cancel);
-    actions->addWidget(trash);
-    cancel->setDefault(true);
-    cancel->setFocus();
+    actions->addWidget(confirm);
+    cancel->setAutoDefault(true);
+    confirm->setAutoDefault(true);
+    confirm->setDefault(true);
+    confirm->setFocus();
     QObject::connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
-    QObject::connect(trash, &QPushButton::clicked, &dialog, &QDialog::accept);
+    QObject::connect(confirm, &QPushButton::clicked, &dialog, &QDialog::accept);
     dialog.setMinimumWidth(480);
     return dialog.exec() == QDialog::Accepted;
 }

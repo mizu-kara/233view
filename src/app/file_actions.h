@@ -25,6 +25,6 @@ std::function<QImage(QSize)> modelRenderer(const scene3d::Scene& scene, scene3d:
 QSize proportional(QSize base, int pixels, bool byWidth);
 bool validSize(QSize size, const ExportSource& source);
 QString writeExport(const ExportSource& source, ExportOptions options, const QString& target);
-bool confirmDelete(QWidget* parent, const QString& path, const QImage& preview, bool multi);
+bool confirmDelete(QWidget* parent, const QString& path, const QImage& preview, bool multi, DeleteMode mode);
 bool exportFile(QWidget* parent, const ExportSource& source);
 }

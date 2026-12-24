@@ -157,6 +157,10 @@ static const Row kRows[] = {
     {"SAI", "没装 SAI，怎么让画师发预览？", "沒裝 SAI，怎麼請繪師傳預覽？", "SAI がないときの依頼方法", "Need a preview without SAI?", "Come chiedere un’anteprima senza SAI"},
     {"FBX", "模型一片白，少了哪张贴图？", "模型一片白，少了哪張貼圖？", "モデルが真っ白なとき", "Why is the model white?", "Perché il modello è bianco?"},
     {"FI-delete", "删除文件", "刪除檔案", "ファイルを削除", "Delete file", "Elimina file"},
+    {"FI-permanent", "彻底删除", "永久刪除", "完全に削除", "Delete permanently", "Elimina definitivamente"},
+    {"FI-permanentConfirm", "要彻底删除这个文件吗？", "要永久刪除這個檔案嗎？", "このファイルを完全に削除しますか？", "Permanently delete this file?", "Eliminare definitivamente il file?"},
+    {"FI-permanentHint", "整个文件将被删除，不会移入回收站。此操作无法撤销。", "將刪除整個檔案，不會移到資源回收筒。此操作無法復原。", "ファイル全体をごみ箱に入れずに削除します。この操作は取り消せません。", "The entire file will be deleted without going to the Recycle Bin. This cannot be undone.", "L’intero file verrà eliminato senza passare dal Cestino. L’operazione è irreversibile."},
+    {"FI-permanentFailed", "无法彻底删除。请检查文件占用和权限，仅支持本地固定磁盘。", "無法永久刪除。請檢查檔案使用狀態與權限，僅支援本機固定磁碟。", "完全に削除できません。使用状況と権限を確認してください。ローカル固定ディスクのみ対応しています。", "Couldn’t delete the file permanently. Check permissions and open apps. Only local fixed drives are supported.", "Impossibile eliminare il file. Controlla i permessi e le app aperte. Sono supportati solo dischi fissi locali."},
     {"FI-confirm", "要把这个文件移入回收站吗？", "要把這個檔案移到資源回收筒嗎？", "このファイルをごみ箱に移動しますか？", "Move this file to the Recycle Bin?", "Spostare il file nel Cestino?"},
     {"FI-whole", "这会把整个文件移入回收站，包括所有页面或画板。", "這會將整個檔案移到資源回收筒，包括所有頁面或工作區域。", "すべてのページやアートボードを含むファイル全体を移動します。", "This moves the entire file, including every page or artboard.", "Verrà spostato tutto il file, incluse le pagine o le tavole."},
     {"FI-trashHint", "需要时可以从回收站恢复这个文件。", "需要時可以從資源回收筒還原檔案。", "ごみ箱から元に戻せます。", "You can restore the file from the Recycle Bin.", "Puoi ripristinare il file dal Cestino."},
@@ -286,4 +290,4 @@ static const Row kRows[] = {
     {"MCP-saved", "已保存", "已儲存", "保存しました", "Saved", "Salvato"},
     {"MCP-prompt", "请先调用 v233_doctor 确认 233View 已接通。看图用 v233_info / v233_render。要改 233View 的设置时，先用 v233_list_editors 列出候选并让我确认，再用 v233_set_open_with（confirm=true）；不要自己猜程序路径。", "請先呼叫 v233_doctor 確認 233View 已接通。看圖用 v233_info / v233_render。要改 233View 的設定時，先用 v233_list_editors 列出候選並讓我確認，再用 v233_set_open_with（confirm=true）；不要自己猜程式路徑。", "まず v233_doctor を呼び出して 233View が接続済みか確認してください。画像は v233_info / v233_render で見ます。233View の設定を変更するときは、先に v233_list_editors で候補を一覧し私に確認を求めてから v233_set_open_with（confirm=true）を呼んでください。パスを推測してはいけません。", "First call v233_doctor to confirm 233View is connected. Use v233_info / v233_render to view images. To change 233View settings, first list candidates with v233_list_editors and ask me to confirm, then call v233_set_open_with (confirm=true); never guess program paths.", "Chiama prima v233_doctor per confermare che 233View è connesso. Usa v233_info / v233_render per vedere le immagini. Per modificare le impostazioni, elenca prima i candidati con v233_list_editors e chiedimi conferma, poi chiama v233_set_open_with (confirm=true); non indovinare i percorsi."},
 };
-static const int kRowCount = 283;
+static const int kRowCount = 287;

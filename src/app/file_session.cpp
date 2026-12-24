@@ -76,20 +76,41 @@ FileSession::Result FileSession::claim(QWidget* window, const QString& path,
     return Result::Claimed;
 }
 
+static FileStamp handleStamp(HANDLE h) {
+    BY_HANDLE_FILE_INFORMATION f{};
+    if (!GetFileInformationByHandle(h, &f) || (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return {};
+    auto join = [](DWORD hi, DWORD lo) { return (quint64(hi) << 32) | lo; };
+    return {join(f.nFileIndexHigh, f.nFileIndexLow),
+            join(f.ftLastWriteTime.dwHighDateTime, f.ftLastWriteTime.dwLowDateTime),
+            join(f.nFileSizeHigh, f.nFileSizeLow), f.dwVolumeSerialNumber, true};
+}
+
 FileStamp stamp(const QString& path) {
     const auto native = QDir::toNativeSeparators(path).toStdWString();
     HANDLE h = CreateFileW(native.c_str(), FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
         FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) return {};
-    BY_HANDLE_FILE_INFORMATION f{};
-    const bool ok = GetFileInformationByHandle(h, &f);
+    const auto result = handleStamp(h);
     CloseHandle(h);
-    if (!ok || (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return {};
-    auto join = [](DWORD hi, DWORD lo) { return (quint64(hi) << 32) | lo; };
-    return {join(f.nFileIndexHigh, f.nFileIndexLow),
-            join(f.ftLastWriteTime.dwHighDateTime, f.ftLastWriteTime.dwLowDateTime),
-            join(f.nFileSizeHigh, f.nFileSizeLow), f.dwVolumeSerialNumber, true};
+    return result;
+}
+
+bool deletePermanently(const QString& path, FileStamp expected) {
+    if (!expected.valid) return false;
+    const auto native = QDir::toNativeSeparators(path).toStdWString();
+    wchar_t root[MAX_PATH]{};
+    if (!GetVolumePathNameW(native.c_str(), root, MAX_PATH) || GetDriveTypeW(root) != DRIVE_FIXED)
+        return false;
+    // Check and delete the same open file, even if the path changed during confirmation.
+    HANDLE h = CreateFileW(native.c_str(), DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+                           nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    FILE_DISPOSITION_INFO disposition{TRUE};
+    const bool ok = handleStamp(h) == expected &&
+        SetFileInformationByHandle(h, FileDispositionInfo, &disposition, sizeof(disposition));
+    CloseHandle(h);
+    return ok;
 }
 
 bool recycle(QWidget* owner, const QString& path, FileStamp expected) {

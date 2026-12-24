@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include "image_loader.h"
+#include "ui/tokens.h"
 #include "cache_store.h"
 #include <QDateTime>
 #include <QDir>
@@ -80,7 +81,7 @@ static QImage Thumbnail(IClassFactory* factory, const QString& path, int side,
 }
 
 // Fixtures below contain flat colors. The top must span the complete slot,
-// including both corners. White lettering must stay centered inside that band.
+// including both corners. Colored lettering must stay centered inside that band.
 static int Banner(const QImage& img, QRgb color) {
     int s = img.width(), height = 0;
     CHECK(s >= 16 && s == img.height());
@@ -104,7 +105,7 @@ static int Banner(const QImage& img, QRgb color) {
     for (int y = height; y < s; ++y)
         for (int x = 0; x < s; ++x) {
             const QRgb p = img.pixel(x, y);
-            CHECK(p != color && p != 0xff163b2d && p != 0xff0c1a2b && p != 0xff8a4200);
+            CHECK(p != color);
         }
     return height;
 }
@@ -114,9 +115,14 @@ static int Banner(const QImage& img, QRgb color) {
 struct LabelMetrics { int band, cap, strong; };
 static LabelMetrics MeasureLabel(const QImage& image, QRgb bg) {
     const int side = image.width();
-    auto strength = [bg](QRgb p) {
+    const auto sum = [](QRgb p) { return qRed(p) + qGreen(p) + qBlue(p); };
+    int contrast = 0;
+    for (const auto& style : v233::ui::badge::kFormats)
+        if (style.bg == bg) contrast = sum(style.fg) - sum(bg);
+    CHECK(contrast > 0);
+    auto strength = [bg, contrast](QRgb p) {
         const int base = qRed(bg) + qGreen(bg) + qBlue(bg);
-        return 100 * (qRed(p) + qGreen(p) + qBlue(p) - base) / (765 - base);
+        return 100 * (qRed(p) + qGreen(p) + qBlue(p) - base) / contrast;
     };
     int band = 0, strong = 0, top = side, bottom = -1;
     while (band < side && strength(image.pixel(2, band)) < 50) ++band;
@@ -148,12 +154,12 @@ static void BannerMatrix(IClassFactory* factory, const QTemporaryDir& temp, cons
     // label selection from machine-specific codecs (e.g. HEIC) and 3D loading.
     struct Case { const char* ext; QRgb color; };
     constexpr Case cases[] = {
-        {"png",0xff54bc7b}, {"psd",0xff439ed7}, {"psb",0xff327db6}, {"jpg",0xffe18b41},
-        {"jpeg",0xffe18b41}, {"gif",0xffbc5798}, {"bmp",0xff70849b}, {"tif",0xff8971ca},
-        {"tiff",0xff8971ca}, {"ai",0xffe68021}, {"pdf",0xffd94d49}, {"eps",0xff667686},
-        {"svg",0xffc57d31}, {"heic",0xff249f91}, {"heif",0xff249f91}, {"avif",0xff76a646},
-        {"jxr",0xffa463bb}, {"wdp",0xffa463bb}, {"fbx",0xff248ba3}, {"glb",0xff5979bb},
-        {"gltf",0xff497eb6}, {"obj",0xff6470ad}, {"stl",0xff428b94}
+        {"png",0xff163b2d}, {"psd",0xff0c1a2b}, {"psb",0xff0b1b2b}, {"jpg",0xff472916},
+        {"jpeg",0xff472916}, {"gif",0xff48243a}, {"bmp",0xff343946}, {"tif",0xff382c55},
+        {"tiff",0xff382c55}, {"ai",0xff2e1a00}, {"pdf",0xffb30b00}, {"eps",0xff3a3a3a},
+        {"svg",0xff8a4200}, {"heic",0xff173e3d}, {"heif",0xff173e3d}, {"avif",0xff304522},
+        {"jxr",0xff492954}, {"wdp",0xff492954}, {"fbx",0xff00313d}, {"glb",0xff00313d},
+        {"gltf",0xff00313d}, {"obj",0xff00313d}, {"stl",0xff00313d}
     };
     for (const auto& entry : cases) {
         auto path = temp.filePath("label." + QString::fromLatin1(entry.ext));
@@ -179,7 +185,7 @@ static void BannerMatrix(IClassFactory* factory, const QTemporaryDir& temp, cons
         CHECK(input.save(path));
         for (int s : {32,48,96,144,256,384,512}) {
             const auto img = Thumbnail(factory, path, s);
-            const int bar = Banner(img, 0xff54bc7b);
+            const int bar = Banner(img, 0xff163b2d);
             QRect bounds;
             for (int y = bar; y < s; ++y)
                 for (int x = 0; x < s; ++x)
@@ -199,7 +205,7 @@ static void BannerMatrix(IClassFactory* factory, const QTemporaryDir& temp, cons
     CHECK(empty.save(clear));
     for (int s : {96,256,768,1024,2048}) {
         const auto img = Thumbnail(factory, clear, s);
-        const int bar = Banner(img, 0xff54bc7b);
+        const int bar = Banner(img, 0xff163b2d);
         bool checker = false;
         for (int x = 0; x < img.width(); ++x)
             checker |= img.pixel(x, bar + 1) == 0xffcccccc;
@@ -295,7 +301,7 @@ int main(int argc, char** argv) {
     const CLSID clsid = {0x7F3B2C91,0x6E4D,0x4A85,{0x9C,0x1E,0x2B,0x8D,0x5F,0x70,0xA3,0xC4}};
     ComPtr<IClassFactory> factory;
     CHECK(getFactory && SUCCEEDED(getFactory(clsid, IID_PPV_ARGS(&factory))));
-    constexpr unsigned green = 0xff54bc7b, orange = 0xffc57d31;
+    constexpr unsigned green = 0xff163b2d, orange = 0xff8a4200;
     Banner(Thumbnail(factory.Get(), file, 96), green);
     Banner(Thumbnail(factory.Get(), file, 512), green);
     Banner(Thumbnail(factory.Get(), wrong, 256), orange);
@@ -307,16 +313,16 @@ int main(int argc, char** argv) {
 
     const auto meshFile = temp.filePath("triangle.obj");
     Write(meshFile, "mtllib external.mtl\nv -1 -1 0\nv 1 -1 0\nv 0 1 0\nf 1 2 3\n");
-    Banner(Thumbnail(factory.Get(), meshFile, 96, Source::Anonymous), 0xff6470ad);
+    Banner(Thumbnail(factory.Get(), meshFile, 96, Source::Anonymous), 0xff00313d);
     const auto stlFile = temp.filePath("triangle.stl");
     Write(stlFile, "solid tri\nfacet normal 0 0 1\nouter loop\nvertex -1 -1 0\nvertex 1 -1 0\n"
                    "vertex 0 1 0\nendloop\nendfacet\nendsolid tri\n");
-    Banner(Thumbnail(factory.Get(), stlFile, 96, Source::Anonymous), 0xff428b94);
+    Banner(Thumbnail(factory.Get(), stlFile, 96, Source::Anonymous), 0xff00313d);
     const auto models = qEnvironmentVariable("V233_MODEL_FIXTURES");
     if (!models.isEmpty()) {
-        for (const auto& m : {std::pair{"stone.fbx",0xff248ba3u}, {"jewel.glb",0xff5979bbu},
-                              {"quartz.gltf",0xff497eb6u}, {"facet.stl",0xff428b94u},
-                              {"mesh.obj",0xff6470adu}}) {
+        for (const auto& m : {std::pair{"stone.fbx",0xff00313du}, {"jewel.glb",0xff00313du},
+                              {"quartz.gltf",0xff00313du}, {"facet.stl",0xff00313du},
+                              {"mesh.obj",0xff00313du}}) {
             auto path = QDir(models).filePath(QString::fromLatin1(m.first));
             for (int side : {96,256}) {
                 const auto model = Thumbnail(factory.Get(), path, side, Source::Anonymous);

@@ -891,30 +891,34 @@ public:
         updateOpenWithAction();
     }
 
-    void deleteCurrent() {
+    void deleteCurrent(v233::viewer::DeleteMode mode) {
         using namespace v233::viewer;
         using v233::i18n::T;
         if (busy_ || current_.isEmpty()) return;
+        const bool permanent = mode == DeleteMode::Permanent;
+        const auto title = T(permanent ? "FI-permanent" : "FI-delete");
         const QString path = current_;
         const QDir dir = QFileInfo(path).absoluteDir();
         QString next;
         {
             QScopedValueRollback<bool> guard(busy_, true);
             if (!loadedStamp_.valid || stamp(path) != loadedStamp_) {
-                QMessageBox::warning(this, T("FI-delete"), T("FI-changed"));
+                QMessageBox::warning(this, title, T("FI-changed"));
                 return;
             }
-            if (!confirmDelete(this, path, canvas_->image(), pageCount_ > 1)) return;
+            if (!confirmDelete(this, path, canvas_->image(), pageCount_ > 1, mode)) return;
             const bool animated = movie_ != nullptr;
             if (animated) {
                 // QMovie may keep a file handle until destruction. Release before shell access.
                 delete movie_;
                 movie_ = nullptr;
             }
-            if (!recycle(this, path, loadedStamp_)) {
+            const bool removed = permanent ? deletePermanently(path, loadedStamp_)
+                                           : recycle(this, path, loadedStamp_);
+            if (!removed) {
                 if (animated && stamp(path) == loadedStamp_) startAnimation(path);
-                QMessageBox::warning(this, T("FI-delete"), stamp(path) == loadedStamp_
-                    ? T("FI-failed") : T("FI-changed"));
+                QMessageBox::warning(this, title, stamp(path) == loadedStamp_
+                    ? T(permanent ? "FI-permanentFailed" : "FI-failed") : T("FI-changed"));
                 return;
             }
             const QString name = QFileInfo(path).fileName();
@@ -950,9 +954,12 @@ public:
         QAction* folder = menu.addAction(T("FI-folder"));
         menu.addSeparator();
         menu.addAction(deleteAct_);
+        QAction* permanent = menu.addAction(T("FI-permanent"));
         QAction* picked = menu.exec(screen);
         if (!picked || picked == deleteAct_ || picked == openWithAct_) return;
-        if (picked == folder) {
+        if (picked == permanent) {
+            deleteCurrent(DeleteMode::Permanent);
+        } else if (picked == folder) {
             if (!QProcess::startDetached(QStringLiteral("explorer.exe"),
                     {QStringLiteral("/select,"), QDir::toNativeSeparators(current_)}))
                 flashStatus(T("FI-folderFail"), true);
@@ -1316,7 +1323,7 @@ private:
         deleteAct_ = addTool(v233::i18n::T("FI-delete"));
         deleteAct_->setShortcut(Qt::Key_Delete);
         deleteAct_->setAutoRepeat(false);
-        connect(deleteAct_, &QAction::triggered, this, [this] { deleteCurrent(); });
+        connect(deleteAct_, &QAction::triggered, this, [this] { deleteCurrent(v233::viewer::DeleteMode::Recycle); });
         canvas_->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(canvas_, &QWidget::customContextMenuRequested, this, [this](QPoint pos) {
             fileMenu(canvas_->mapToGlobal(pos));

@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QDialog>
 #include <QFile>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -100,7 +101,29 @@ int main(int argc, char** argv) {
             window->close();
         }
     });
-    CHECK(!confirmDelete(nullptr, path, img, true) && QFileInfo::exists(path));
+    CHECK(!confirmDelete(nullptr, path, img, true, DeleteMode::Recycle) && QFileInfo::exists(path));
+
+    for (auto mode : {DeleteMode::Recycle, DeleteMode::Permanent}) {
+        for (auto key : {Qt::Key_Return, Qt::Key_Enter, Qt::Key_Escape}) {
+            QTimer::singleShot(20, [=] {
+                if (auto* dialog = QApplication::activeModalWidget()) {
+                    QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier);
+                    QApplication::sendEvent(dialog, &event);
+                    if (dialog->isVisible()) dialog->close();
+                }
+            });
+            CHECK(confirmDelete(nullptr, path, img, true, mode) == (key != Qt::Key_Escape));
+            CHECK(QFileInfo::exists(path));
+        }
+    }
+    const auto disposable = dir.filePath("permanent.png");
+    CHECK(img.save(disposable));
+    const auto before = stamp(disposable);
+    CHECK(!deletePermanently(disposable, {}));
+    CHECK(!deletePermanently(disposable, src.original));
+    CHECK(stamp(disposable) == before);
+    CHECK(deletePermanently(disposable, before));
+    CHECK(!QFileInfo::exists(disposable) && QFileInfo::exists(path));
 
     QWidget owner, second;
     FileSession a, b;

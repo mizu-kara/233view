@@ -28,5 +28,7 @@ struct FileStamp {
     bool operator==(const FileStamp&) const = default;
 };
 FileStamp stamp(const QString& path);
+enum class DeleteMode { Recycle, Permanent };
+bool deletePermanently(const QString& path, FileStamp expected);
 bool recycle(QWidget* owner, const QString& path, FileStamp expected);
 }
