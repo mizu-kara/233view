@@ -5,7 +5,10 @@
 // 文案与行为：docs/08、09、07、10。
 #pragma once
 
+#include "explorer_cache.h"
+
 #include <QDialog>
+#include <QPointer>
 #include <QFutureWatcher>
 #include <QPair>
 #include <QString>
@@ -76,6 +79,8 @@ private:
     void refreshDefaultState();
     void refreshThumbState();
     void refreshCacheUsage();
+    void startExplorerRefresh();
+    void updateExplorerRefreshUi();
     void refreshMcpState();
     void showToast(const QString& text, bool ok);
 
@@ -108,6 +113,9 @@ private:
     QLabel* mcpPath_ = nullptr;
     QPushButton* mcpUndoBtn_ = nullptr;
     QTimer* mcpTimer_ = nullptr;
+    explorer::Result explorerResult_;
+    QPointer<QPushButton> explorerButton_;
+    QPointer<QLabel> explorerMessage_;
     QFutureWatcher<QPair<qint64, int>>* cacheWatcher_ = nullptr;
 };
 

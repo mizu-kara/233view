@@ -48,9 +48,10 @@ int PushMesh(Scene& scene, Mesh&& mesh) {
 }
 
 // STL：二进制（80 字节头 + uint32 面数 + 每面 50 字节）或 ASCII
-bool LoadStl(const std::wstring& path, Scene& out, std::string* error) {
-    std::vector<uint8_t> data;
-    if (!detail::ReadWhole(path, data) || data.size() < 84) {
+bool LoadStl(const std::wstring& path, Scene& out, std::string* error, std::span<const uint8_t> data) {
+    std::vector<uint8_t> file;
+    if (data.empty() && detail::ReadWhole(path, file)) data = file;
+    if (data.size() < 84) {
         if (error) *error = "cannot read STL";
         return false;
     }
@@ -193,32 +194,21 @@ bool Is3DExtension(const std::string& ext) {
 }
 
 // 各格式适配器（定义在 scene3d_fbx.cpp / scene3d_gltf.cpp / scene3d_obj.cpp）
-bool LoadFbx(const std::wstring& path, Scene& out, std::string* error);
-bool LoadGltf(const std::wstring& path, Scene& out, std::string* error);
-bool LoadObj(const std::wstring& path, Scene& out, std::string* error);
+bool LoadFbx(const std::wstring&, Scene&, std::string*, std::span<const uint8_t>);
+bool LoadGltf(const std::wstring&, Scene&, std::string*, std::span<const uint8_t>);
+bool LoadObj(const std::wstring&, Scene&, std::string*, std::span<const uint8_t>);
 
-bool LoadScene(const wchar_t* path, Scene& out, std::string* error) {
-    out.clear();
-    if (!path || !*path) {
-        if (error) *error = "empty path";
-        return false;
-    }
-    const std::wstring wpath(path);
-    const std::string ext = detail::LowerExt(wpath);
-    if (ext.empty()) {
-        if (error) *error = "no extension";
-        return false;
-    }
-
+static bool LoadSceneImpl(const std::wstring& wpath, const std::string& ext,
+                          std::span<const uint8_t> bytes, Scene& out, std::string* error) {
     bool ok = false;
     if (ext == "stl") {
-        ok = LoadStl(wpath, out, error);
+        ok = LoadStl(wpath, out, error, bytes);
     } else if (ext == "fbx") {
-        ok = LoadFbx(wpath, out, error);
+        ok = LoadFbx(wpath, out, error, bytes);
     } else if (ext == "glb" || ext == "gltf") {
-        ok = LoadGltf(wpath, out, error);
+        ok = LoadGltf(wpath, out, error, bytes);
     } else if (ext == "obj") {
-        ok = LoadObj(wpath, out, error);
+        ok = LoadObj(wpath, out, error, bytes);
     } else {
         if (error) *error = ("unsupported 3D extension: " + ext);
         return false;
@@ -234,6 +224,27 @@ bool LoadScene(const wchar_t* path, Scene& out, std::string* error) {
         }
     }
     return ok;
+}
+
+bool LoadScene(const wchar_t* path, Scene& out, std::string* error) {
+    out.clear();
+    if (!path || !*path) {
+        if (error) *error = "empty path";
+        return false;
+    }
+    const std::wstring wpath(path);
+    const std::string ext = detail::LowerExt(wpath);
+    if (ext.empty()) {
+        if (error) *error = "no extension";
+        return false;
+    }
+    return LoadSceneImpl(wpath, ext, {}, out, error);
+}
+
+bool LoadSceneFromMemory(std::span<const uint8_t> bytes, const std::string& ext, Scene& out) {
+    out.clear();
+    if (bytes.empty() || bytes.size() > (32u << 20)) return false;
+    return LoadSceneImpl({}, ext, bytes, out, nullptr);
 }
 
 }  // namespace scene3d

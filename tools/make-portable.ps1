@@ -84,5 +84,9 @@ try {
     $files = (Get-ChildItem $stage -Recurse -File | Measure-Object).Count
     Write-Output ("portable  : " + $zip + "  (" + $mb + " MB, " + $files + " files, v" + $version + ")")
 } finally {
-    Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+    $resolved = (Resolve-Path -LiteralPath $stage).Path
+    if ((Split-Path $resolved -Parent) -eq (Resolve-Path -LiteralPath $env:TEMP).Path.TrimEnd('\') -and
+        (Split-Path $resolved -Leaf) -match '^233view-portable-[a-f0-9]{8}$') {
+        Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }

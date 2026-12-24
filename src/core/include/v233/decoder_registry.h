@@ -53,6 +53,7 @@ struct InvokeContext {
     std::wstring appDir;
     int32_t page = 0;
     uint32_t targetLongest = 0;
+    const v233_source* source = nullptr;  // borrowed for Invoke only
 };
 
 v233_result Invoke(const v233_decoder_v1* decoder, const InvokeContext& ctx);

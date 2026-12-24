@@ -293,7 +293,13 @@ v233_result Invoke(const v233_decoder_v1* decoder, const InvokeContext& ctx) {
         // 以函数**返回值**为准。
         // 插件可能往 out->status 里留了别的值（比如初始化时写的 INTERNAL），
         // 再在返回时给正确的状态码——只读 out->status 会丢掉 NEED_MORE 之类的信号。
-        result.status = decoder->decode(&req, &result);
+        if (ctx.source && ctx.source->read_at &&
+            decoder->struct_size >= offsetof(v233_decoder_v1, decode_stream) + sizeof(decoder->decode_stream) &&
+            decoder->decode_stream) {
+            result.status = decoder->decode_stream(&req, ctx.source, &result);
+        } else {
+            result.status = decoder->decode(&req, &result);
+        }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         result.status = V233_ERR_INTERNAL;
         // 插件崩溃前可能已通过 HostAlloc 分配并写进 result —— 无条件置空会

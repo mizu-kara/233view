@@ -183,9 +183,12 @@ ObjIndex ParseTriple(const std::string& s, size_t vCount, size_t vtCount, size_t
 
 }  // namespace
 
-bool LoadObj(const std::wstring& path, Scene& out, std::string* error) {
+bool LoadObj(const std::wstring& path, Scene& out, std::string* error, std::span<const uint8_t> bytes) {
     std::string text;
-    if (!ReadTextFile(path, text)) {
+    if (!bytes.empty()) {
+        if (bytes.size() > (8u << 20)) return false;
+        text.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    } else if (!ReadTextFile(path, text)) {
         if (error) *error = "cannot read OBJ";
         return false;
     }
@@ -235,7 +238,7 @@ bool LoadObj(const std::wstring& path, Scene& out, std::string* error) {
             float x = 0, y = 0, z = 0;
             ls >> x >> y >> z;
             vn.push_back(x); vn.push_back(y); vn.push_back(z);
-        } else if (kw == "mtllib") {
+        } else if (kw == "mtllib" && bytes.empty()) {
             std::string name;
             std::getline(ls, name);
             name = Trim(name);

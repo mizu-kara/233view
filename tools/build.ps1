@@ -138,9 +138,12 @@ if (Test-Path $pdfLic) {
     New-Item -ItemType Directory -Force -Path $pdfOut | Out-Null
     Get-ChildItem $pdfLic -File | ForEach-Object { Copy-IfPossible $_.FullName $pdfOut }
 }
+Copy-IfPossible (Join-Path $root 'LICENSE') $dist
 Copy-IfPossible (Join-Path $root 'third_party\pdfium\LICENSE') (Join-Path $licDst 'pdfium-LICENSE.txt')
 Copy-IfPossible (Join-Path $root 'third_party\ufbx\LICENSE') (Join-Path $licDst 'ufbx.txt')
 Copy-IfPossible (Join-Path $root 'resources\icons\settings\LICENSE') (Join-Path $licDst 'lucide.txt')
+Copy-IfPossible (Join-Path $root 'resources\licenses\miniz.txt') $licDst
+Copy-IfPossible (Join-Path $root 'resources\licenses\cgltf.txt') $licDst
 Copy-IfPossible (Join-Path $root 'resources\licenses\lgpl-3.0.txt') (Join-Path $licDst 'lgpl-3.0.txt')
 Copy-IfPossible (Join-Path $root 'resources\licenses\gpl-3.0.txt') (Join-Path $licDst 'gpl-3.0.txt')
 
@@ -154,7 +157,8 @@ Qt 6 (dynamic linking)          LGPL-3.0    lgpl-3.0.txt, gpl-3.0.txt
   in this folder with your own compatible build. Sources: https://download.qt.io/
 PDFium                          BSD-3-Clause  pdfium-LICENSE.txt (+ pdfium/)
   PDFium bundles further components; see the pdfium/ subfolder.
-miniz                           public domain / MIT (see miniz.h header)
+miniz                           public domain / MIT   miniz.txt
+cgltf                           MIT          cgltf.txt
 ufbx                            MIT          ufbx.txt
 Lucide icons                    ISC / MIT    lucide.txt
 233VIEW own code                MIT          see LICENSE in the install folder
