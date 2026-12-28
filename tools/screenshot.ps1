@@ -1,6 +1,6 @@
 ﻿# screenshot.ps1 -- capture a window's own content via PrintWindow (z-order independent)
 param(
-    [Parameter(Mandatory = $true)][string]$OutPath,
+    [string]$OutPath = (Join-Path $PSScriptRoot ("..\out\screenshots\viewer-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + ".png")),
     [string]$ProcessName = '233View',
     [int]$WaitSeconds = 1
 )

@@ -8,6 +8,7 @@
 #endif
 #include "cache_store.h"
 #include <windows.h>
+#include <objbase.h>
 #include <windowsx.h>
 #include <dwmapi.h>
 #include <tlhelp32.h>
@@ -26,6 +27,10 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QPointer>
+#include <QThreadPool>
+#include <atomic>
+#include <memory>
 #include <QMap>
 #include <QtConcurrent/QtConcurrentRun>
 #include <QGraphicsOpacityEffect>
@@ -271,9 +276,34 @@ private:
     int pct_ = 100;
 };
 
+struct DecodeResult {
+    QImage image;
+    ImageMeta meta;
+    QString error;
+    bool ok = false;
+};
+
+// Keep plugin calls serialized. No widget or QPixmap may cross this boundary.
+DecodeResult decodeImage(const QString& path, int page, uint32_t target) {
+    DecodeResult result;
+    const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(hr)) {
+        result.error = QStringLiteral("COM initialization failed");
+        return result;
+    }
+    struct Cleanup { ~Cleanup() { CoUninitialize(); } } cleanup;
+    try {
+        result.ok = LoadImageFile(path, page, result.image, result.meta, result.error, target);
+    } catch (...) {
+        result.error = QStringLiteral("Image decoder failed");
+    }
+    return result;
+}
+
 class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(v233::viewer::FileSession& session) : session_(session) {
+        decodePool_.setMaxThreadCount(1);
         // 去标题栏的做法：保留窗口框架（DWM 的阴影/圆角/吸附都靠它），
         // 只在 WM_NCCALCSIZE 里把非客户区让出来，见 nativeEvent。
         // 不用 Qt::FramelessWindowHint——那会变成 WS_POPUP，DWM 就不给阴影了。
@@ -328,7 +358,11 @@ public:
         });
     }
 
-    ~MainWindow() override { session_.clear(); }
+    ~MainWindow() override {
+        if (request_) request_->store(false);
+        decodePool_.waitForDone();
+        session_.clear();
+    }
 
     void onExternalSettingsChanged() {
         if (settingsWin_) {
@@ -395,7 +429,7 @@ public:
             target->raise();
             target->activateWindow();
             SetForegroundWindow(reinterpret_cast<HWND>(target->winId()));
-            if (busy_ || target != this || current_.isEmpty()) return;
+            if (busy_ || request_ || target != this || current_.isEmpty()) return;
             if (v233::viewer::stamp(current_) != loadedStamp_) loadPath(current_, pageIndex_);
         }) != v233::viewer::FileSession::Result::Existing;
     }
@@ -403,6 +437,9 @@ public:
     void loadPath(QString path, int pageIndex = -1) {
         if (busy_ || path.isEmpty() || !claimFile(path)) return;
         QScopedValueRollback<bool> guard(busy_, true);
+        if (request_) request_->store(false);
+        request_.reset();
+        loadingPath_.clear();
         path = QFileInfo(path).absoluteFilePath();
         ++statusGeneration_;
         flashing_ = false;
@@ -454,22 +491,17 @@ public:
             leave3DMode();
         }
 
-        // 解码是同步的，大文件会卡住主线程。只对预估慢的文件挂「正在解码」，
+        // 只对预估慢的文件挂「正在解码」，
         // 小文件瞬间完成——闪一下反而比没有更糟（06 §5.7 的 200ms 意图）。
         const bool slowGuess = QFileInfo(path).size() > 24LL * 1024 * 1024;
         if (edgeOverlay_) {
             edgeOverlay_->hideDegraded();
             if (slowGuess) {
                 edgeOverlay_->showLoading(tr("正在解码…"));
-                QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
             } else {
                 edgeOverlay_->clearCenter();
             }
         }
-        QApplication::setOverrideCursor(Qt::WaitCursor);
-        QImage img;
-        ImageMeta meta;
-        QString error;
         // 矢量格式（PDF / AI / EPS / SVG）默认按 1pt = 1px 光栅化，
         // 240pt 的 AI 只出 240px，显示时放大会糊。这里按画布尺寸要分辨率，
         // 留 1.5 倍余量（用户常放大一点看细节），上限 4096 控制内存。
@@ -486,9 +518,29 @@ public:
             // 全靠这个下限保证矢量图不会按 1pt=1px 出来再被放大。
             decodeTarget = uint32_t(qBound(2048, want, 4096));
         }
-        const bool ok = LoadImageFile(path, pageIndex, img, meta, error, decodeTarget);
-        QApplication::restoreOverrideCursor();
+        loadingPath_ = path;
+        loadingPage_ = pageIndex;
+        const auto token = request_ = std::make_shared<std::atomic_bool>(true);
+        auto* job = new QFutureWatcher<DecodeResult>(this);
+        connect(job, &QFutureWatcher<DecodeResult>::finished, this, [this, job, path, token] {
+            job->deleteLater();
+            if (token != request_) return;
+            request_.reset();
+            loadingPath_.clear();
+            QScopedValueRollback<bool> guard(busy_, true);
+            finishLoad(path, job->result());
+        });
+        job->setFuture(QtConcurrent::run(&decodePool_, [path, pageIndex, decodeTarget, token] {
+            if (!token->load()) return DecodeResult{};
+            return decodeImage(path, pageIndex, decodeTarget);
+        }));
+    }
 
+    void finishLoad(const QString& path, const DecodeResult& result) {
+        const auto& img = result.image;
+        const auto& meta = result.meta;
+        const auto& error = result.error;
+        const bool ok = result.ok;
         if (!ok) {
             v233::log::Error(QStringLiteral("load"),
                              QStringLiteral("失败 %1：%2").arg(path, error));
@@ -689,7 +741,7 @@ public:
     // 「用编辑器打开」：按当前文件后缀找对应编辑器并启动。
     // 探测与启动都在 open_with 里，这里只负责 UI 反馈。
     void openWithEditor() {
-        if (current_.isEmpty()) return;
+        if (request_ || current_.isEmpty()) return;
         const QFileInfo fi(current_);
         const QString ext = QLatin1Char('.') + fi.suffix().toLower();
         QString err;
@@ -845,23 +897,26 @@ public:
     void stepPage(int delta) {
         if (current_.isEmpty() || pageCount_ <= 1) return;
         // Wrap pages in both directions. The AI overview is a separate view (0).
-        const int next = pageIndex_ < 0 ? (delta > 0 ? 0 : pageCount_ - 1)
-                                        : (pageIndex_ + delta + pageCount_) % pageCount_;
+        if (request_ && loadingPath_ != current_) return;
+        const int page = request_ ? loadingPage_ : pageIndex_;
+        const int next = page < 0 ? (delta > 0 ? 0 : pageCount_ - 1)
+                                        : (page + delta + pageCount_) % pageCount_;
         loadPath(current_, next);
     }
 
     void showAllArtboards() {
-        if (current_.isEmpty() || pageCount_ <= 1) return;
+        if (request_ || current_.isEmpty() || pageCount_ <= 1) return;
         loadPath(current_, -1);
     }
 
     void step(int delta) {
-        if (current_.isEmpty()) return;
-        const QDir dir = QFileInfo(current_).absoluteDir();
+        const auto& base = request_ ? loadingPath_ : current_;
+        if (base.isEmpty()) return;
+        const QDir dir = QFileInfo(base).absoluteDir();
         const QStringList files = stripDir_ == dir.absolutePath() && !stripFiles_.isEmpty() &&
                                   QFileInfo(stripDir_).lastModified() == stripModified_
             ? stripFiles_ : dir.entryList(ImageFilters(), QDir::Files, QDir::Name);
-        int idx = files.indexOf(QFileInfo(current_).fileName());
+        int idx = files.indexOf(QFileInfo(base).fileName());
         if (idx < 0) return;
         idx = (idx + delta) % files.size();
         if (idx < 0) idx += files.size();
@@ -894,7 +949,7 @@ public:
     void deleteCurrent(v233::viewer::DeleteMode mode) {
         using namespace v233::viewer;
         using v233::i18n::T;
-        if (busy_ || current_.isEmpty()) return;
+        if (busy_ || request_ || current_.isEmpty()) return;
         const bool permanent = mode == DeleteMode::Permanent;
         const auto title = T(permanent ? "FI-permanent" : "FI-delete");
         const QString path = current_;
@@ -944,7 +999,7 @@ public:
     void fileMenu(QPoint screen) {
         using namespace v233::viewer;
         using v233::i18n::T;
-        if (busy_ || current_.isEmpty() || canvas_->image().isNull()) return;
+        if (busy_ || request_ || current_.isEmpty() || canvas_->image().isNull()) return;
         QMenu menu(this);
         QAction* save = menu.addAction(T("FI-export"));
         QAction* copy = menu.addAction(T("FI-copy"));
@@ -1915,44 +1970,50 @@ private:
     // 键包含修改时间与大小，文件被改过就自动失效。
     // 磁盘这一层是关键——大文件（几百 MB 的 PSD）第一次解码慢，
     // 之后直接读 PNG，不再重复解析。所以大文件也不需要"降级成格式图标"。
-    QPixmap ThumbFor(const QString& path) {
+    void loadThumb(StripItem* item) {
+        const QString path = item->path();
         const QFileInfo fi(path);
         const QString key = QStringLiteral("%1|%2|%3|%4")
                                 .arg(fi.absoluteFilePath())
                                 .arg(fi.lastModified().toMSecsSinceEpoch())
                                 .arg(fi.size())
                                 .arg(dim::size_filmstrip_thumb);
-        if (const QPixmap* hit = stripCache_.object(key)) return *hit;
-
+        if (const auto* hit = stripCache_.object(key)) {
+            item->setThumb(*hit);
+            return;
+        }
         const QString disk = ThumbCachePath(key);
-
-        // 1) 磁盘缓存
-        if (!disk.isEmpty()) {
-            QPixmap cached(disk);
-            if (!cached.isNull()) {
-                v233::cache::Touch(disk);
-                stripCache_.insert(key, new QPixmap(cached), 1);
-                return cached;
+        auto* job = new QFutureWatcher<QImage>(this);
+        thumbActive_ = true;
+        thumbPump_->stop();
+        connect(job, &QFutureWatcher<QImage>::finished, this,
+                [this, job, key, target = QPointer<StripItem>(item), generation = stripGeneration_] {
+            job->deleteLater();
+            thumbActive_ = false;
+            if (target && generation == stripGeneration_ && stripItems_.values().contains(target.data())) {
+                pendingThumbs_.removeAll(target.data());
+                const auto pm = QPixmap::fromImage(job->result());
+                stripCache_.insert(key, new QPixmap(pm), 1);
+                target->setThumb(pm);
+                if (!cacheTimer_.isActive()) cacheTimer_.start(3000);
             }
-        }
-
-        // 2) 真正解码
-        QImage img;
-        ImageMeta meta;
-        QString err;
-        LoadImageFile(path, -1, img, meta, err, dim::size_filmstrip_thumb);
-        const QPixmap pm = QPixmap::fromImage(img);
-
-        // 3) 落盘（失败就算了，不影响显示）
-        if (!disk.isEmpty() && !pm.isNull()) {
-            QDir().mkpath(QFileInfo(disk).absolutePath());
-            if (pm.save(disk, "PNG") && !cacheTimer_.isActive())
-                cacheTimer_.start(3000);
-        }
-
-        // 返回空的也要缓存：坏文件不该每次切换都重试
-        stripCache_.insert(key, new QPixmap(pm), 1);
-        return pm;
+            thumbPump_->start();
+        });
+        job->setFuture(QtConcurrent::run(&decodePool_, [path, disk] {
+            if (!disk.isEmpty()) {
+                QImage cached(disk);
+                if (!cached.isNull()) {
+                    v233::cache::Touch(disk);
+                    return cached;
+                }
+            }
+            auto img = decodeImage(path, -1, dim::size_filmstrip_thumb).image;
+            if (!disk.isEmpty() && !img.isNull()) {
+                QDir().mkpath(QFileInfo(disk).absolutePath());
+                img.save(disk, "PNG");
+            }
+            return img;
+        }));
     }
 
     // 缓存文件路径：%LOCALAPPDATA%\233View\thumbs\<md5>.png
@@ -2015,8 +2076,9 @@ private:
     }
 
     // 每次事件循环处理一张缩略图：整条胶片条立刻可见，真图逐渐填进来。
-    // 放主线程而不是工作线程：插件里的 WIC 需要 COM 初始化，跨线程容易出问题。
+    // 最多保留一个胶片条任务，避免切图时积压解码。
     void pumpOneThumb() {
+        if (thumbActive_) { thumbPump_->stop(); return; }
         if (pendingThumbs_.isEmpty()) {
             thumbPump_->stop();
             v233::log::Info(QStringLiteral("strip"),
@@ -2025,7 +2087,7 @@ private:
             return;
         }
         auto* item = pendingThumbs_.takeFirst();
-        item->setThumb(ThumbFor(item->path()));
+        loadThumb(item);
     }
 
     // 胶片条滚轮转成横向滚动（滚动条被藏掉了，没有别的滚动方式）
@@ -2264,6 +2326,11 @@ private:
     QString normalStatus_, normalStatusName_;
     v233::viewer::FileSession& session_;
     v233::viewer::FileStamp loadedStamp_;
+    QThreadPool decodePool_;
+    std::shared_ptr<std::atomic_bool> request_;
+    QString loadingPath_;
+    int loadingPage_ = -1;
+    bool thumbActive_ = false;
     bool busy_ = false;
     QString failedPath_;
     QString current_;

@@ -68,6 +68,14 @@ static QImage Thumbnail(IClassFactory* factory, const QString& path, int side,
         CHECK(SUCCEEDED(thumb.As(&init)) &&
               SUCCEEDED(init->Initialize(path.toStdWString().c_str(), STGM_READ)));
     }
+    // Both interfaces share a single initialization, even across input types.
+    ComPtr<IInitializeWithFile> secondFile;
+    ComPtr<IInitializeWithStream> secondStream;
+    ComPtr<IStream> empty;
+    empty.Attach(SHCreateMemStream(nullptr, 0));
+    CHECK(empty && SUCCEEDED(thumb.As(&secondFile)) && SUCCEEDED(thumb.As(&secondStream)));
+    CHECK(secondFile->Initialize(L"unused.svg", STGM_READ) == HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED));
+    CHECK(secondStream->Initialize(empty.Get(), STGM_READ) == HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED));
     HBITMAP bitmap{};
     WTS_ALPHATYPE alpha{};
     CHECK(SUCCEEDED(thumb->GetThumbnail(side, &bitmap, &alpha)) && bitmap);

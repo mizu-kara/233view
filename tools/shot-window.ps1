@@ -4,7 +4,7 @@
 # 用法：
 #   powershell -File tools/shot-window.ps1 -OutPath out\settings\01.png -ProcessName 233View -TitleLike '设置'
 param(
-    [Parameter(Mandatory = $true)][string]$OutPath,
+    [string]$OutPath = (Join-Path $PSScriptRoot ("..\out\screenshots\window-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + ".png")),
     [string]$ProcessName = '233View',
     [string]$TitleLike = '设置',
     [int]$WaitSeconds = 1

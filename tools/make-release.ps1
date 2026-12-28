@@ -18,6 +18,19 @@ if ($m) { $build = $m.Matches[0].Groups[1].Value }
 if (-not $version -or $version -eq '0.0.0') { throw "V233_VERSION_STRING missing from version.h" }
 if (-not $build -or $build -eq '0') { throw "V233_BUILD_ID missing from version.h" }
 
+$buildDir = Join-Path $root 'build'
+$project = Get-Content -LiteralPath (Join-Path $root 'CMakeLists.txt') -Raw
+if ($project -notmatch ('project\(233View\s+VERSION\s+' + [regex]::Escape($version) + '\s')) {
+    throw 'Configured version differs from project. Run tools/build.ps1 first.'
+}
+$pending = & ninja -C $buildDir -n
+if ($LASTEXITCODE -ne 0 -or !($pending -match 'no work to do')) {
+    throw 'Build is out of date. Run tools/build.ps1 before packaging.'
+}
+& (Join-Path $PSScriptRoot 'verify-stage.ps1') -BuildDir $buildDir
+& ctest --test-dir $buildDir --output-on-failure --no-tests=error
+if ($LASTEXITCODE -ne 0) { throw 'Tests failed. Packaging stopped.' }
+
 if (-not $ReleaseDir) { $ReleaseDir = Join-Path $root ("release\233View-" + $version + "-" + $build) }
 $releaseFull = [IO.Path]::GetFullPath($ReleaseDir)
 New-Item -ItemType Directory -Force -Path $releaseFull | Out-Null

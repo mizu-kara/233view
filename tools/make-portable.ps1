@@ -22,7 +22,7 @@ $required = @('233View.exe', '233View.Thumb.dll', '233Render.exe', 'pdfium.dll',
               'branding.ini', 'wiki\index.html', 'decoders\v233_decoder_psd.dll')
 foreach ($r in $required) {
     if (-not (Test-Path (Join-Path $dist $r))) {
-        Write-Output ("WARN missing: " + $r)
+        throw ("Missing portable file: " + $r)
     }
 }
 

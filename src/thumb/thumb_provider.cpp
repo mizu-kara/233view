@@ -326,6 +326,7 @@ public:
     // 有路径：只嗅探一小段，其余交给插件自己按路径读（大文件不用整个进内存）
     IFACEMETHODIMP Initialize(LPCWSTR filePath, DWORD /*mode*/) override {
         if (!filePath) return E_INVALIDARG;
+        if (initialized_) return HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED);
         try {
             path_ = filePath;
             loaded_ = PeekFile(path_, 64 * 1024, head_);
@@ -340,7 +341,9 @@ public:
             }
         } catch (...) {
             loaded_ = false;
+            return E_FAIL;
         }
+        initialized_ = true;
         return S_OK;
     }
 
@@ -348,6 +351,7 @@ public:
     // 先读前 8 MiB，后续按需读取。大文件的预览可能在资源区末尾或文件尾。
     IFACEMETHODIMP Initialize(IStream* stream, DWORD /*mode*/) override {
         if (!stream) return E_INVALIDARG;
+        if (initialized_) return HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED);
         try {
             constexpr ULONG kBudget = 8u << 20;
             LARGE_INTEGER zero{};
@@ -385,7 +389,9 @@ public:
             }
         } catch (...) {
             loaded_ = false;
+            return E_FAIL;
         }
+        initialized_ = true;
         return S_OK;
     }
 
@@ -691,6 +697,7 @@ private:
     std::atomic<long> ref_{1};
     std::wstring path_;
     std::wstring streamName_;
+    bool initialized_ = false;
     IStream* stream_ = nullptr;
     std::vector<uint8_t> head_;
     uint64_t fileSize_ = 0;

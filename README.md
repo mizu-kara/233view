@@ -32,13 +32,21 @@ Windows x64 看图器和资源管理器缩略图扩展。可直接浏览设计�
 
 本地看图和随包百科可离线使用。主动检查更新和打开外部链接会联网。使用 MCP 时，接入的客户端可以取得图片和元数据，数据后续处理取决于该客户端。日志可能包含本地文件路径。
 
+## 本地输出
+
+- `build/test-output/` 存放合成 PSD 测试结果，`out/screenshots/` 存放截图。截图脚本仍支持 `-OutPath`。
+- `dist/` 用于本地运行，`release/` 按版本和日期保留完整交付包。发布脚本读取 `out/` 根目录的安装包、便携包和更新清单。
+
 ## 从源码构建
 
-本次验证使用 VS 2022 Build Tools、Windows SDK、CMake、Ninja、Qt 6.8.3 MSVC x64。制作安装版另需 Inno Setup 6。构建脚本会关闭运行中的看图器并释放缩略图宿主，执行前先保存现场。
+本次验证使用 VS 2022 Build Tools、Windows SDK、CMake、Ninja、Qt 6.8.3 MSVC x64。制作安装版另需 Inno Setup 6。构建脚本保留运行中的进程。若目标文件被占用，请关闭对应程序后再构建。打包前自动核对版本、运行库与构建产物，并运行 CTest。
 
 ```powershell
 powershell -File tools\build.ps1 -QtDir "F:\tools\Qt\6.8.3\msvc2022_64"
 ctest --test-dir build --output-on-failure
+# 以下两项额外回归需要 Python 和 Pillow
+python tests/verify_synthetic.py
+python tests/viewer_smoke.py
 powershell -File tools\make-release.ps1
 ```
 
